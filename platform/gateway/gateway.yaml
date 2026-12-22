@@ -1,0 +1,62 @@
+apiVersion: gateway.networking.k8s.io/v1
+kind: GatewayClass
+metadata:
+  name: eg
+spec:
+  controllerName: gateway.envoyproxy.io/gatewayclass-controller
+---
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: EnvoyProxy
+metadata:
+  name: tailnet-proxy
+  namespace: llm
+spec:
+  provider:
+    type: Kubernetes
+    kubernetes:
+      envoyDaemonSet: {}               # un Envoy per casa
+      envoyService:
+        type: NodePort
+        externalTrafficPolicy: Local   # ogni nodo usa il proprio Envoy
+        patch:
+          type: StrategicMerge
+          value:
+            spec:
+              ports:
+                - port: 80
+                  nodePort: 30080
+  telemetry:
+    accessLog:
+      settings:
+        # Una riga JSON per richiesta: quale pod ha servito ogni sessione
+        - format:
+            type: JSON
+            json:
+              time: "%START_TIME%"
+              session: "%REQ(X-SESSION-ID)%"
+              path: "%REQ(:PATH)%"
+              status: "%RESPONSE_CODE%"
+              duration_ms: "%DURATION%"
+              upstream: "%UPSTREAM_HOST%"
+              flags: "%RESPONSE_FLAGS%"
+          sinks:
+            - type: File
+              file:
+                path: /dev/stdout
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata:
+  name: eg
+  namespace: llm
+spec:
+  gatewayClassName: eg
+  infrastructure:
+    parametersRef:
+      group: gateway.envoyproxy.io
+      kind: EnvoyProxy
+      name: tailnet-proxy
+  listeners:
+    - name: http
+      protocol: HTTP
+      port: 80

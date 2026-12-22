@@ -1,0 +1,74 @@
+# Dal lab, ridotto: solo Prometheus, Grafana e node-exporter. Niente Loki, Tempo e OTel.
+# Sta su llm-2, per non sommarsi ad Argo CD su llm-1.
+crds:
+  enabled: true
+defaultRules:
+  create: false
+alertmanager:
+  enabled: false
+kubeStateMetrics:
+  enabled: false
+# k3s li incorpora in un solo processo, e non usa etcd con un solo server
+kubeControllerManager: { enabled: false }
+kubeScheduler: { enabled: false }
+kubeProxy: { enabled: false }
+kubeEtcd: { enabled: false }
+kubeApiServer: { enabled: false }
+coreDns: { enabled: false }
+
+prometheusOperator:
+  nodeSelector: { kubernetes.io/hostname: llm-2 }
+  tls: { enabled: false }              # senza cert-manager
+  admissionWebhooks: { enabled: false }
+  resources:
+    requests: { cpu: 25m, memory: 96Mi }
+    limits: { memory: 256Mi }
+  prometheusConfigReloader:
+    resources:
+      requests: { cpu: 10m, memory: 32Mi }
+      limits: { memory: 64Mi }
+
+prometheus:
+  prometheusSpec:
+    nodeSelector: { kubernetes.io/hostname: llm-2 }
+    retention: 7d
+    retentionSize: 4GB
+    scrapeInterval: 30s
+    serviceMonitorSelectorNilUsesHelmValues: false
+    podMonitorSelectorNilUsesHelmValues: false
+    ruleSelectorNilUsesHelmValues: false
+    resources:
+      requests: { cpu: 100m, memory: 384Mi }
+      limits: { memory: 1Gi }
+    storageSpec:
+      volumeClaimTemplate:
+        spec:
+          storageClassName: local-path
+          accessModes: [ReadWriteOnce]
+          resources: { requests: { storage: 5Gi } }
+
+grafana:
+  nodeSelector: { kubernetes.io/hostname: llm-2 }
+  defaultDashboardsEnabled: false      # molte dipendono da kube-state-metrics
+  admin:
+    existingSecret: grafana-admin      # creato da scripts/bootstrap.sh, mai in Git
+    userKey: admin-user
+    passwordKey: admin-password
+  resources:
+    requests: { cpu: 25m, memory: 192Mi }
+    limits: { memory: 512Mi }
+  sidecar:
+    resources:
+      requests: { cpu: 10m, memory: 64Mi }
+      limits: { memory: 192Mi }
+    dashboards:
+      searchNamespace: ALL
+    datasources:
+      alertmanager: { enabled: false }
+
+prometheus-node-exporter:
+  extraArgs:
+    - --collector.drm                  # uso e VRAM delle GPU AMD
+  resources:
+    requests: { cpu: 10m, memory: 32Mi }
+    limits: { memory: 96Mi }
