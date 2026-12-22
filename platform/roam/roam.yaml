@@ -1,0 +1,111 @@
+# Pi Roam: app web con agenti che scrivono codice ed eseguono comandi, solo dentro questo pod.
+# Ascolta solo su localhost: ci si entra con kubectl port-forward. Un pod solo, perché i dati sono in SQLite.
+apiVersion: v1
+kind: Service
+metadata:
+  name: roam-backup-source
+spec:
+  selector: { app: roam }
+  ports:
+    - { name: rsync, port: 8730, targetPort: rsync }
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: roam-home
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=false,Delete=false
+spec:
+  accessModes: [ReadWriteOnce]
+  storageClassName: local-path
+  resources: { requests: { storage: 30Gi } }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: roam
+spec:
+  replicas: 1
+  strategy: { type: Recreate }
+  selector:
+    matchLabels: { app: roam }
+  template:
+    metadata:
+      labels: { app: roam }
+    spec:
+      nodeSelector: { kubernetes.io/hostname: llm-1 }
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        seccompProfile: { type: RuntimeDefault }
+      initContainers:
+        - name: firewall
+          image: &image registry.llm/pi-roam:1.11.0-1
+          command: [sh, /scripts/firewall.sh]
+          securityContext:
+            runAsUser: 0
+            runAsGroup: 0
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: [ALL], add: [NET_ADMIN, CHOWN, FOWNER] }
+          volumeMounts:
+            - { name: home, mountPath: /home/node }
+            - { name: scripts, mountPath: /scripts }
+      containers:
+        - name: roam
+          image: *image
+          securityContext: &locked
+            runAsNonRoot: true
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: [ALL] }
+          startupProbe:
+            exec: { command: [curl, -fsS, -o, /dev/null, "http://127.0.0.1:8799/"] }
+            periodSeconds: 3
+            failureThreshold: 60
+          readinessProbe:
+            exec: { command: [curl, -fsS, -m, "5", -o, /dev/null, "http://127.0.0.1:8799/"] }
+            periodSeconds: 20
+            timeoutSeconds: 6
+          resources:
+            requests: { cpu: 200m, memory: 1Gi }
+            limits: { memory: 5Gi }
+          volumeMounts:
+            - { name: home, mountPath: /home/node }
+            - { name: tmp, mountPath: /tmp }
+            # regole del dispositivo: di root e in sola lettura, gli agenti non possono cambiarle
+            - { name: policy, mountPath: /etc/pi/pi.json, subPath: pi.json, readOnly: true }
+            - { name: policy, mountPath: /etc/pi/models.json, subPath: models.json, readOnly: true }
+            - { name: api-key, mountPath: /run/secrets/roam, readOnly: true }
+        - name: snapshot
+          image: *image
+          command: [tini, --, bash, /scripts/snapshot.sh]
+          securityContext: *locked
+          ports:
+            - { name: rsync, containerPort: 8730 }
+          resources:
+            requests: { cpu: 20m, memory: 32Mi }
+            limits: { memory: 512Mi }
+          volumeMounts:
+            - { name: home, mountPath: /home/node }
+            - { name: snapshots, mountPath: /snap }
+            - { name: snapshot-tmp, mountPath: /tmp }
+            - { name: scripts, mountPath: /scripts }
+            - { name: backup-key, mountPath: /run/secrets/backup, readOnly: true }
+      volumes:
+        - name: home
+          persistentVolumeClaim: { claimName: roam-home }
+        - { name: tmp, emptyDir: {} }
+        - { name: snapshots, emptyDir: {} }
+        - { name: snapshot-tmp, emptyDir: {} }
+        - name: policy
+          configMap: { name: roam-policy, defaultMode: 0444 }
+        - name: scripts
+          configMap: { name: roam-scripts }
+        - name: api-key
+          secret: { secretName: roam, items: [{ key: api-key, path: api-key }] }
+        - name: backup-key
+          secret: { secretName: roam, items: [{ key: rsyncd.secrets, path: rsyncd.secrets }] }
