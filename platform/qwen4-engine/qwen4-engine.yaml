@@ -1,0 +1,115 @@
+# Motore dedicato a Qwen4-35B-A3B. Usa la GPU da solo: non può girare insieme a llama.
+# L'immagine non è in un registry (il progetto originale non ha una licenza). Va costruita e importata su ogni nodo:
+#   podman build -t qwen4-engine:dev . && podman save qwen4-engine:dev | sudo k3s ctr images import -
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: qwen4-engine
+  namespace: llm
+spec:
+  serviceName: qwen4-engine
+  replicas: 1
+  podManagementPolicy: Parallel
+  selector:
+    matchLabels: { app: qwen4-engine }
+  template:
+    metadata:
+      labels: { app: qwen4-engine }
+    spec:
+      terminationGracePeriodSeconds: 60      # alla chiusura salva le chat su disco
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        fsGroupChangePolicy: OnRootMismatch
+        seccompProfile: { type: RuntimeDefault }
+      tolerations:                           # se cade la linea il pod resta com'è
+        - key: node.kubernetes.io/unreachable
+          operator: Exists
+          effect: NoExecute
+        - key: node.kubernetes.io/not-ready
+          operator: Exists
+          effect: NoExecute
+      initContainers:
+        - name: weights                      # 37,3 GB, solo la prima volta
+          image: docker.io/curlimages/curl:8.17.0
+          command: [sh, -euc]
+          args:
+            - |
+              cd /models
+              get() {
+                [ -f "$1" ] && return
+                curl -fL --retry 10 --retry-delay 10 -C - -o "$1.part" "$R/$2"
+                echo "$3  $1.part" | sha256sum -c - || { rm "$1.part"; exit 1; }
+                mv "$1.part" "$1"
+              }
+              get Qwen4-35B-A3B-GSQ-RCO-IQ3_XXS-00001-of-00002.gguf Qwen4-35B-A3B-GSQ-RCO-IQ3_XXS-00001-of-00002.gguf 6c9edd5ee7913f23bb57160408b0f9c7acf9d92354b84dcaba7bdbc0a0e5b033
+              get Qwen4-35B-A3B-ngram-Q8_0.gguf ngram/Qwen4-35B-A3B-ngram-Q8_0.gguf 537fac733dd303202d4d13e517fd27eb0726b4e6452a45ae6540fa5db067ba0e
+          env:
+            - name: R
+              value: https://huggingface.co/ISTA-DASLab/Qwen4-35B-A3B-GSQ-RCO-GGUF/resolve/5b8788d17dd22efd7ba0b78c05ac2d02ce35a121
+          securityContext: &locked
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: [ALL] }
+          volumeMounts:
+            - { name: models, mountPath: /models }
+      containers:
+        - name: qwen4-engine
+          image: localhost/qwen4-engine:dev
+          imagePullPolicy: IfNotPresent
+          args: [--host, 0.0.0.0, --port, "9932", --shelf, "10"]
+          env:
+            - name: QWEN4_API_KEY            # senza chiave il motore non ascolta in rete
+              valueFrom:
+                secretKeyRef: { name: qwen4-api-key, key: api-key }
+          ports:
+            - { name: http, containerPort: 9932 }
+          startupProbe:                      # si carica in 5-15 s; ascolta solo a modello pronto
+            httpGet: { path: /health, port: http }
+            periodSeconds: 2
+            failureThreshold: 90
+          readinessProbe:                    # 503 durante /pause
+            httpGet: { path: /ready, port: http }
+            periodSeconds: 5
+          livenessProbe:                     # /health risponde anche in pausa
+            httpGet: { path: /health, port: http }
+            periodSeconds: 20
+            timeoutSeconds: 5
+            failureThreshold: 6
+          resources:
+            requests: { cpu: "2", memory: 12Gi }
+            # 2 GPU: ROCm vuole vedere anche la iGPU, che poi non usa. Con la iGPU disattivata nel BIOS basta 1
+            limits: { memory: 16Gi, amd.com/gpu: 2 }
+          securityContext: *locked
+          volumeMounts:
+            - { name: models, mountPath: /app/models, readOnly: true }
+            - { name: state, mountPath: /app/build }
+            - { name: tmp, mountPath: /tmp }
+      volumes:
+        - name: tmp
+          emptyDir: {}
+  volumeClaimTemplates:
+    - metadata: { name: models }
+      spec:
+        accessModes: [ReadWriteOnce]
+        storageClassName: local-path
+        resources: { requests: { storage: 45Gi } }
+    - metadata: { name: state }              # expert più usati, kernel compilati, chat inattive
+      spec:
+        accessModes: [ReadWriteOnce]
+        storageClassName: local-path
+        resources: { requests: { storage: 12Gi } }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: qwen4-engine
+  namespace: llm
+  labels: { app: qwen4-engine }
+spec:
+  selector: { app: qwen4-engine }
+  ports:
+    - { name: http, port: 9932, targetPort: http }
