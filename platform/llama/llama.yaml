@@ -5,7 +5,7 @@ metadata:
   namespace: llm
 spec:
   serviceName: llama
-  replicas: 2                          # una per GPU
+  replicas: 1
   podManagementPolicy: Parallel        # i due download partono insieme
   updateStrategy:
     type: RollingUpdate

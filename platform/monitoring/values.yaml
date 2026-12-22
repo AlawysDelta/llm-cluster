@@ -17,7 +17,7 @@ kubeApiServer: { enabled: false }
 coreDns: { enabled: false }
 
 prometheusOperator:
-  nodeSelector: { kubernetes.io/hostname: llm-2 }
+  nodeSelector: { kubernetes.io/hostname: llm-1 }
   tls: { enabled: false }              # senza cert-manager
   admissionWebhooks: { enabled: false }
   resources:
@@ -30,7 +30,7 @@ prometheusOperator:
 
 prometheus:
   prometheusSpec:
-    nodeSelector: { kubernetes.io/hostname: llm-2 }
+    nodeSelector: { kubernetes.io/hostname: llm-1 }
     retention: 7d
     retentionSize: 4GB
     scrapeInterval: 30s
@@ -48,7 +48,7 @@ prometheus:
           resources: { requests: { storage: 5Gi } }
 
 grafana:
-  nodeSelector: { kubernetes.io/hostname: llm-2 }
+  nodeSelector: { kubernetes.io/hostname: llm-1 }
   defaultDashboardsEnabled: false      # molte dipendono da kube-state-metrics
   admin:
     existingSecret: grafana-admin      # creato da scripts/bootstrap.sh, mai in Git

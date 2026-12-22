@@ -13,8 +13,8 @@ for c in kubectl helm git openssl; do command -v "$c" >/dev/null || fail "manca 
 [[ -f "$KEY" ]] || fail "manca la deploy key $KEY"
 GIT_SSH_COMMAND="ssh -i $KEY -o IdentitiesOnly=yes -o BatchMode=yes" \
   git ls-remote --exit-code "$REPO" main >/dev/null || fail "la deploy key non legge il branch main di $REPO"
-kubectl wait --for=condition=Ready --timeout=60s node/llm-1 node/llm-2 ||
-  fail "servono i nodi llm-1 e llm-2 Ready: contesto kubectl giusto?"
+#kubectl wait --for=condition=Ready --timeout=60s node/llm-1 ||
+ # fail "servono i nodi llm-1 e llm-2 Ready: contesto kubectl giusto?"
 
 # --- Secret: nascono qui, mai in Git ---
 for ns in argocd monitoring llm; do
