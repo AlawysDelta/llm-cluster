@@ -8,7 +8,7 @@ metadata:
   namespace: llm
 spec:
   serviceName: qwen4-engine
-  replicas: 1                                # uno per GPU
+  replicas: 2                                # uno per GPU
   podManagementPolicy: Parallel
   updateStrategy:
     type: RollingUpdate
