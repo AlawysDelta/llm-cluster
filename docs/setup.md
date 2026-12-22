@@ -457,6 +457,15 @@ Possono però leggere la API key del modello e tutto quello che metti nel pod, e
 
 Le copie contengono anche le chiavi salvate in Roam: chi amministra il secondo nodo può leggerle.
 
+**Da Internet, con un tunnel Cloudflare.** Facoltativo. Serve un dominio gestito da Cloudflare; non si aprono porte sul router. Cloudflare gestisce HTTPS, quindi può vedere il traffico in chiaro. Nel pannello Zero Trust, in quest'ordine:
+
+1. **Access → Applications**: un'applicazione *Self-hosted* per `roam.tuodominio.it`, con una regola *Allow* solo per le email ammesse. Senza, la pagina di Roam è aperta a tutta Internet.
+2. **Networks → Tunnels**: un tunnel *Cloudflared*. Copia solo il token e salvalo con `./scripts/roam.sh tunnel`.
+3. Nel tunnel, indirizzo pubblico `roam.tuodominio.it` verso `http://127.0.0.1:8799`. Attiva anche la verifica di Access nelle opzioni dell'indirizzo: così il tunnel rifiuta chi non è passato da lì.
+4. In Roam, aperto con `roam.sh apri`: **Public address**, aggiungi `roam.tuodominio.it`, poi **Sign in another device** per entrare dal nuovo indirizzo.
+
+`./scripts/roam.sh tunnel spegni` lo chiude.
+
 **Nuova versione:** cambia il tag nelle due righe `image:` di `platform/roam/` (`versione-1`), lancia `./scripts/roam.sh prepara`, poi commit e push.
 
 ## Problemi comuni

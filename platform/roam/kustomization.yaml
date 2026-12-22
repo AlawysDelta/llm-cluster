@@ -8,4 +8,4 @@ configMapGenerator:              # il nome cambia con il contenuto: una modifica
   - name: roam-policy
     files: [pi.json, models.json]
   - name: roam-scripts
-    files: [firewall.sh, snapshot.sh, rsyncd.conf, pull.sh]
+    files: [firewall.sh, snapshot.sh, rsyncd.conf, pull.sh, tunnel.sh]
