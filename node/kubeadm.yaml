@@ -1,0 +1,35 @@
+# scripts/node.sh mette nome, IP Tailscale e versione al posto dei segnaposto e scrive /etc/kubernetes/llm-cluster.yaml
+apiVersion: kubeadm.k8s.io/v1beta4
+kind: InitConfiguration
+localAPIEndpoint:
+  advertiseAddress: NODE_IP
+nodeRegistration:
+  name: NODE_NAME
+  criSocket: unix:///run/containerd/containerd.sock
+  taints: []                           # il control plane ospita anche i carichi
+---
+apiVersion: kubeadm.k8s.io/v1beta4
+kind: ClusterConfiguration
+clusterName: llm
+kubernetesVersion: KUBE_VERSION
+apiServer:
+  certSANs: [NODE_NAME, NODE_IP]
+networking:
+  podSubnet: 10.42.0.0/16              # la stessa in platform/flannel e in node/tailscale-ready
+  serviceSubnet: 10.43.0.0/16
+---
+apiVersion: kubelet.config.k8s.io/v1beta1
+kind: KubeletConfiguration
+cgroupDriver: systemd
+failSwapOn: false                      # zram resta attivo per il desktop; i pod non lo usano
+systemReserved: { cpu: "1", memory: 6Gi }     # per GNOME e browser
+evictionHard:                          # sostituisce tutte le soglie predefinite
+  memory.available: 1Gi
+  nodefs.available: 5%
+  nodefs.inodesFree: 5%
+  imagefs.available: 5%
+---
+apiVersion: kubeproxy.config.k8s.io/v1alpha1
+kind: KubeProxyConfiguration
+mode: nftables                         # tabelle proprie, separate da quelle di Tailscale
+nodePortAddresses: [primary]           # le NodePort rispondono solo sull'IP Tailscale, non sulla LAN

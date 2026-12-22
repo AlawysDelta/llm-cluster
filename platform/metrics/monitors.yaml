@@ -1,22 +1,6 @@
 apiVersion: monitoring.coreos.com/v1
 kind: ServiceMonitor
 metadata:
-  name: llama
-  namespace: llm
-spec:
-  selector:
-    matchLabels: { app: llama }
-  endpoints:
-    - port: http
-      path: /metrics
-      interval: 30s
-      authorization:                   # /metrics richiede la API key
-        type: Bearer
-        credentials: { name: llama-api-key, key: api-key }
----
-apiVersion: monitoring.coreos.com/v1
-kind: ServiceMonitor
-metadata:
   name: qwen4-engine
   namespace: llm
 spec:
@@ -26,7 +10,7 @@ spec:
     - port: http
       path: /metrics
       interval: 30s
-      authorization:
+      authorization:                   # /metrics richiede la API key
         type: Bearer
         credentials: { name: qwen4-api-key, key: api-key }
 ---

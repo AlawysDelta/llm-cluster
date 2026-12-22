@@ -1,0 +1,22 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: qwen4-engine
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "5"
+    argocd.argoproj.io/compare-options: ServerSideDiff=true
+spec:
+  project: default
+  source:
+    repoURL: git@github.com:AlawysDelta/llm-cluster.git
+    targetRevision: main
+    path: platform/qwen4-engine
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: llm
+  syncPolicy:
+    # Niente "automated": un push non deve riavviare il modello da solo. Premi Sync in Argo CD.
+    syncOptions:
+      - CreateNamespace=true
+      - ServerSideApply=true
