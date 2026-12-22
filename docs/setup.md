@@ -4,9 +4,9 @@ Da un PC Linux con una RX 9070 XT a un'API compatibile con OpenAI, raggiungibile
 
 La guida installa **un nodo**. Ci sono poi due varianti: una [versione leggera per i test locali](#versione-leggera-per-i-test-locali), senza Argo CD, Gateway e metriche, e l'aggiunta di un [secondo nodo](#aggiungere-il-secondo-nodo).
 
-> **Cosa è stato provato** (22/12/2026). Con containerd, prima del passaggio a CRI-O: installazione completa su Arch, anche con il modello vero, e preparazione del nodo fino al DNS su Debian 13, Ubuntu 24.04 e Fedora 43, in container. L'immagine del motore dà le stesse risposte e la stessa velocità di prima.
+> **Cosa è stato provato** (22/12/2026). Su un PC Arch reale con un nodo: cluster completo con CRI-O e modello vero, passaggio da containerd, cambio di IP Tailscale, registry. In container, con containerd: preparazione del nodo fino al DNS su Debian 13, Ubuntu 24.04 e Fedora 43, e due nodi sulla stessa rete.
 >
-> **Non ancora provato:** un cluster completo con CRI-O, il registry dentro il cluster, il passaggio da containerd, due nodi in case diverse, l'aggiornamento di Kubernetes, il rinnovo dei certificati e la versione leggera.
+> **Non ancora provato:** CRI-O su Debian, Ubuntu e Fedora, un secondo nodo con CRI-O e il registry, due nodi in case diverse, l'aggiornamento di Kubernetes, il rinnovo dei certificati e la versione leggera.
 
 ## Cosa ottieni
 
