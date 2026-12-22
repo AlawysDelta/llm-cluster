@@ -25,6 +25,7 @@ Qwen4-35B-A3B su Kubernetes con [qwen4-engine](https://github.com/AlawysDelta/qw
 | `scripts/image.sh` | costruisce l'immagine del motore e la pubblica nel registry del cluster |
 | `scripts/gpu.sh` | libera la GPU e la riprende |
 | `scripts/bench.sh` | prova veloce delle prestazioni |
+| `scripts/bench-nodes.py` | prova con più nodi: velocità, sessioni fisse, distribuzione, carico |
 | `scripts/set-repo.sh` | cambia l'URL del repo, se lo copi altrove |
 
 `node/` contiene i file di sistema che installa `node.sh`. Struttura e manifest derivano da `AlawysDelta/lab`.
