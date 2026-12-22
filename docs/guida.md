@@ -542,7 +542,7 @@ kubectl -n monitoring get secret grafana-admin -o jsonpath='{.data.admin-passwor
 kubectl -n monitoring port-forward svc/monitoring-grafana 3000:80    # http://localhost:3000, utente admin
 ```
 
-La dashboard **llama.cpp e GPU** mostra token/s, code, uso della GPU, VRAM e RAM.
+La dashboard **llama.cpp e GPU** mostra token/s, code, uso della GPU, VRAM e RAM. **qwen4-engine** mostra quelle del motore: token/s, cache, bozze, code, VRAM e contesto.
 
 **Sicurezza:** il traffico è cifrato da Tailscale e il modello richiede la API key. Se condividi la rete Tailscale con altri, limita comunque la porta `30080` nelle sue regole di accesso. I log di Envoy contengono gli ID di sessione, non i testi.
 

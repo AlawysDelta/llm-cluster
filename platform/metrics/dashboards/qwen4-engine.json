@@ -1,0 +1,334 @@
+{
+  "uid": "qwen4-engine",
+  "title": "qwen4-engine",
+  "tags": [
+    "llm"
+  ],
+  "timezone": "browser",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "30s",
+  "time": {
+    "from": "now-3h",
+    "to": "now"
+  },
+  "panels": [
+    {
+      "id": 1,
+      "type": "timeseries",
+      "title": "Token scritti al secondo",
+      "description": "Velocità di una risposta, media di quelle finite nel periodo, e token di tutte le chat insieme. Una risposta conta quando finisce.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 0
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "rate(llamacpp:tokens_predicted_total{job=\"qwen4-engine\"}[$__rate_interval]) / rate(llamacpp:tokens_predicted_seconds_total{job=\"qwen4-engine\"}[$__rate_interval])",
+          "legendFormat": "per risposta {{pod}}"
+        },
+        {
+          "refId": "B",
+          "expr": "rate(llamacpp:tokens_predicted_total{job=\"qwen4-engine\"}[$__rate_interval])",
+          "legendFormat": "tutte insieme {{pod}}"
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "type": "timeseries",
+      "title": "Token di prompt letti al secondo",
+      "description": "Velocità mentre c'è un prompt da leggere, senza i token ripresi dalla cache.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 0
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "rate(llamacpp:prompt_tokens_total{job=\"qwen4-engine\"}[$__rate_interval]) / rate(llamacpp:prompt_seconds_total{job=\"qwen4-engine\"}[$__rate_interval])",
+          "legendFormat": "{{pod}}"
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "type": "timeseries",
+      "title": "Richieste in corso e in coda",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "llamacpp:requests_processing{job=\"qwen4-engine\"}",
+          "legendFormat": "in corso {{pod}}"
+        },
+        {
+          "refId": "B",
+          "expr": "llamacpp:requests_deferred{job=\"qwen4-engine\"}",
+          "legendFormat": "in coda {{pod}}"
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "type": "timeseries",
+      "title": "Prompt ripreso dalla cache",
+      "description": "Quota dei token di prompt che non è servito rileggere.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "min": 0,
+          "max": 1
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "rate(llamacpp:prompt_tokens_cached_total{job=\"qwen4-engine\"}[$__rate_interval]) / (rate(llamacpp:prompt_tokens_cached_total{job=\"qwen4-engine\"}[$__rate_interval]) + rate(llamacpp:prompt_tokens_total{job=\"qwen4-engine\"}[$__rate_interval]))",
+          "legendFormat": "{{pod}}"
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "type": "timeseries",
+      "title": "Bozze accettate",
+      "description": "Quota dei token proposti in anticipo che il modello ha confermato.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 16
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "min": 0,
+          "max": 1
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "rate(llamacpp:spec_decode_num_accepted_tokens_total{job=\"qwen4-engine\"}[$__rate_interval]) / rate(llamacpp:spec_decode_num_draft_tokens_total{job=\"qwen4-engine\"}[$__rate_interval])",
+          "legendFormat": "{{pod}}"
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "type": "timeseries",
+      "title": "Durata di un passo di scrittura",
+      "description": "Un passo scrive per tutte le chat attive insieme.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 16
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "min": 0
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "rate(qwen4:step_seconds_total{job=\"qwen4-engine\"}[$__rate_interval]) / rate(qwen4:steps_total{job=\"qwen4-engine\"}[$__rate_interval])",
+          "legendFormat": "{{pod}}"
+        }
+      ]
+    },
+    {
+      "id": 7,
+      "type": "timeseries",
+      "title": "VRAM del motore",
+      "description": "Zero mentre il motore è in pausa.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 24
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "bytes",
+          "min": 0
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "qwen4:vram_used_bytes{job=\"qwen4-engine\"}",
+          "legendFormat": "{{pod}}"
+        }
+      ]
+    },
+    {
+      "id": 8,
+      "type": "timeseries",
+      "title": "Contesto",
+      "description": "La chat più lunga vista dall'avvio e il massimo per una chat, in token.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 24
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "llamacpp:n_tokens_max{job=\"qwen4-engine\"}",
+          "legendFormat": "più lunga {{pod}}"
+        },
+        {
+          "refId": "B",
+          "expr": "qwen4:context_max_tokens{job=\"qwen4-engine\"}",
+          "legendFormat": "massimo {{pod}}"
+        }
+      ]
+    },
+    {
+      "id": 9,
+      "type": "timeseries",
+      "title": "Expert scambiati al secondo",
+      "description": "Expert copiati in VRAM al posto di altri. Se sale, i passi rallentano.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 32
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "rate(qwen4:experts_swapped_total{job=\"qwen4-engine\"}[$__rate_interval])",
+          "legendFormat": "{{pod}}"
+        }
+      ]
+    },
+    {
+      "id": 10,
+      "type": "timeseries",
+      "title": "Motore in pausa",
+      "description": "1 mentre la GPU è lasciata libera.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 32
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "max": 1
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "qwen4:paused{job=\"qwen4-engine\"}",
+          "legendFormat": "{{pod}}"
+        }
+      ]
+    }
+  ]
+}
