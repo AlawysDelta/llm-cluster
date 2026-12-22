@@ -448,7 +448,7 @@ tailscale ping llm-2                    # deve finire con "via <IP>", non con "v
 
 Possono però leggere la API key del modello e tutto quello che metti nel pod, e inviarlo su Internet. Usa token Git con i permessi minimi.
 
-**Copie.** Ogni 15 minuti il secondo nodo scarica i dati di Roam, compreso il codice non ancora inviato a Git ma senza `node_modules`, `.venv` e `.cache`. Tiene le ultime 48 copie. Se `llm-1` si spegne Roam si ferma, ma i dati sono al sicuro:
+**Copie.** Ogni 15 minuti il secondo nodo scarica i dati di Roam, compreso il codice non ancora inviato a Git ma senza `node_modules`, `.venv` e `.cache`. Tiene le ultime 48 copie, cioè circa 12 ore: per tenere il lavoro più a lungo usa Git. Se `llm-1` si spegne Roam si ferma, ma i dati sono al sicuro:
 
 ```bash
 ./scripts/roam.sh copie

@@ -44,7 +44,11 @@ spec:
       initContainers:
         - name: firewall
           image: &image registry.llm/pi-roam:1.11.0-1
-          command: [sh, /scripts/firewall.sh]
+          command: [/bin/sh, /scripts/firewall.sh]
+          # la home la scrivono gli agenti: da lì non si devono prendere né programmi né configurazioni
+          env: &trusted
+            - { name: PATH, value: "/usr/local/bin:/usr/bin:/bin:/usr/sbin" }
+            - { name: HOME, value: /nonexistent }
           securityContext:
             runAsUser: 0
             runAsGroup: 0
@@ -82,7 +86,8 @@ spec:
             - { name: api-key, mountPath: /run/secrets/roam, readOnly: true }
         - name: snapshot
           image: *image
-          command: [tini, --, bash, /scripts/snapshot.sh]
+          command: [/usr/bin/tini, --, /bin/bash, /scripts/snapshot.sh]
+          env: *trusted
           securityContext: *locked
           ports:
             - { name: rsync, containerPort: 8730 }
@@ -98,7 +103,7 @@ spec:
       volumes:
         - name: home
           persistentVolumeClaim: { claimName: roam-home }
-        - { name: tmp, emptyDir: {} }
+        - { name: tmp, emptyDir: { sizeLimit: 10Gi } }
         - { name: snapshots, emptyDir: {} }
         - { name: snapshot-tmp, emptyDir: {} }
         - name: policy

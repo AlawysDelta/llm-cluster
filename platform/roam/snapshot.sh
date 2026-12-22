@@ -12,8 +12,8 @@ while :; do
   case $? in 0|24) ;; *) ok=0 ;; esac            # 24: un file è sparito durante la copia
   while IFS= read -r f; do
     if [ ! -e "$W/$f" ] || [ "$f" -nt "$W/$f" ] || [ "$f-wal" -nt "$W/$f" ]; then
-      mkdir -p "$W/$(dirname "$f")"; t=/snap/copia.db; rm -f $t
-      if sqlite3 -cmd '.timeout 10000' "$f" ".backup $t"; then chmod --reference="$f" $t && mv -f $t "$W/$f"; elif [ -e "$f" ]; then ok=0; fi
+      mkdir -p "$W/$(dirname -- "$f")"; t=/snap/copia.db; rm -f $t
+      if sqlite3 -init /dev/null -cmd '.timeout 10000' "./$f" ".backup $t"; then chmod --reference="$f" $t && mv -f $t "$W/$f"; elif [ -e "$f" ]; then ok=0; fi
     fi
   done < /tmp/db
   if [ $ok = 1 ]; then

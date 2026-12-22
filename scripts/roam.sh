@@ -27,7 +27,7 @@ prepara)
 apri)
   k wait --for=condition=Ready pod -l app=roam --timeout=60s >/dev/null || fail "Roam non è pronto: kubectl -n roam get pods"
   echo "Apri questo link (vale una volta sola), poi lascia aperto questo terminale:"
-  k exec deploy/roam -c roam -- pi-roam | grep -oE 'http://[^ ]+' | sed 's/127\.0\.0\.1/localhost/' | head -1
+  k exec deploy/roam -c roam -- /usr/local/bin/pi-roam | grep -oE 'http://127\.0\.0\.1:8799/[A-Za-z0-9_/#.-]+' | sed 's/127\.0\.0\.1/localhost/' | head -1
   k port-forward deploy/roam 8799 >/dev/null
   ;;
 copie) k exec deploy/roam-backup -- sh -c 'cd /backup && du -sh copia-*' ;;
@@ -45,16 +45,22 @@ spec:
   restartPolicy: Never
   automountServiceAccountToken: false
   nodeSelector: { kubernetes.io/hostname: llm-1 }
-  securityContext: { runAsUser: 1000, runAsGroup: 1000 }
+  enableServiceLinks: false
+  securityContext: { runAsUser: 1000, runAsGroup: 1000, seccompProfile: { type: RuntimeDefault } }
   containers:
-    - { name: sh, image: "$IMAGE", command: [sleep, "3600"], volumeMounts: [{ name: home, mountPath: /home/node }] }
+    - name: sh
+      image: "$IMAGE"
+      command: [/usr/bin/sleep, "3600"]
+      env: [{ name: PATH, value: "/usr/bin:/bin" }, { name: HOME, value: /nonexistent }]   # non eseguire nulla dalla home
+      securityContext: { allowPrivilegeEscalation: false, capabilities: { drop: [ALL] } }
+      volumeMounts: [{ name: home, mountPath: /home/node }]
   volumes:
     - { name: home, persistentVolumeClaim: { claimName: roam-home } }
 POD
   k wait --for=condition=Ready pod/roam-ripristino --timeout=90s
   OLD="prima-del-ripristino-$(date +%Y%m%d-%H%M%S)"
-  k exec roam-ripristino -- bash -O dotglob -O nullglob -O extglob -c "cd ~ && mkdir '$OLD' && set -- !(prima-del-ripristino-*) && { [ \$# = 0 ] || mv -- \"\$@\" '$OLD'/; }"
-  k exec deploy/roam-backup -- tar -C "/backup/$COPY" --exclude=./.copia-del -cf - . | k exec -i roam-ripristino -- tar -C /home/node --no-overwrite-dir -xpf -
+  k exec roam-ripristino -- /bin/bash -O dotglob -O nullglob -O extglob -c "cd /home/node && mkdir '$OLD' && set -- !(prima-del-ripristino-*) && { [ \$# = 0 ] || mv -- \"\$@\" '$OLD'/; }"
+  k exec deploy/roam-backup -- tar -C "/backup/$COPY" --exclude=./.copia-del -cf - . | k exec -i roam-ripristino -- /usr/bin/tar -C /home/node --no-overwrite-dir -xpf -
   echo "Ripristinata $COPY. I dati di prima sono in ~/$OLD, dentro il pod: cancellali quando non servono più."
   ;;
 *) sed -n '3,6s/^# *//p' "$0" >&2; exit 1 ;;

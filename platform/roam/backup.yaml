@@ -35,7 +35,7 @@ spec:
       containers:
         - name: pull
           image: registry.llm/pi-roam:1.11.0-1
-          command: [tini, --, bash, /scripts/pull.sh]
+          command: [/usr/bin/tini, --, /bin/bash, /scripts/pull.sh]
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true
