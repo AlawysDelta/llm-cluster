@@ -1,6 +1,6 @@
 # Qwen4-35B-A3B con qwen4-engine, una GPU per pod.
-# L'immagine non sta in un registry (il progetto originale non ha una licenza): scripts/image.sh la costruisce,
-# la passa a CRI-O e aggiorna qui il tag, che è il commit del motore.
+# L'immagine sta solo nel registry del cluster (il progetto originale non ha una licenza): scripts/image.sh la costruisce,
+# la pubblica lì e aggiorna qui il tag, che è il commit del motore.
 apiVersion: apps/v1
 kind: StatefulSet
 metadata:
@@ -62,8 +62,8 @@ spec:
             - { name: models, mountPath: /models }
       containers:
         - name: qwen4-engine
-          image: localhost/qwen4-engine:fb97a58
-          imagePullPolicy: Never             # se manca, il pod dice ErrImageNeverPull
+          image: registry.llm/qwen4-engine:fb97a58
+          imagePullPolicy: IfNotPresent      # se è già sul nodo, parte anche con il registry spento
           args: [--host, 0.0.0.0, --port, "9932", --shelf, "10"]
           env:
             - name: QWEN4_API_KEY            # senza chiave il motore non ascolta in rete

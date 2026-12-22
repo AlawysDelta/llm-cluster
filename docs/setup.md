@@ -6,7 +6,7 @@ La guida installa **un nodo**. Ci sono poi due varianti: una [versione leggera p
 
 > **Cosa è stato provato** (22/12/2026). Con containerd, prima del passaggio a CRI-O: installazione completa su Arch, anche con il modello vero, e preparazione del nodo fino al DNS su Debian 13, Ubuntu 24.04 e Fedora 43, in container. L'immagine del motore dà le stesse risposte e la stessa velocità di prima.
 >
-> **Non ancora provato:** un cluster con CRI-O, il passaggio da containerd, due nodi in case diverse, l'aggiornamento di Kubernetes, il rinnovo dei certificati e la versione leggera.
+> **Non ancora provato:** un cluster completo con CRI-O, il registry dentro il cluster, il passaggio da containerd, due nodi in case diverse, l'aggiornamento di Kubernetes, il rinnovo dei certificati e la versione leggera.
 
 ## Cosa ottieni
 
@@ -22,6 +22,7 @@ client Tailscale -> <IP Tailscale>:30080 -> Envoy Gateway -> qwen4-engine-0 -> R
 | Rete dei pod | Flannel su `tailscale0` | Cilium e Tailscale marcano i pacchetti con gli stessi bit, e il [conflitto è ancora aperto](https://github.com/cilium/cilium/issues/36104) |
 | kube-proxy e Flannel | nftables | usano tabelle proprie, separate da quelle di Tailscale |
 | Volumi | local-path, in `/var/lib/local-path` | il modello sta sul disco del nodo |
+| Immagine del motore | registry nel cluster | si costruisce una volta, i nodi la scaricano |
 | Installazione | Argo CD | ogni modifica passa da Git |
 | Metriche | Prometheus e Grafana ridotti | token/s, cache, code, GPU, VRAM e RAM |
 
@@ -142,27 +143,11 @@ sudo install -m 600 -o "$USER" -g "$(id -gn)" /etc/kubernetes/admin.conf ~/.kube
 kubectl get nodes
 ```
 
-**Verifica:** `llm-1` compare come `NotReady`. È giusto: manca ancora la rete dei pod, che arriva al passo 9.
+**Verifica:** `llm-1` compare come `NotReady`. È giusto: manca ancora la rete dei pod, che arriva al passo 8.
 
 Questo file dà il controllo completo del cluster: non condividerlo.
 
-## 8. Immagine del motore
-
-```bash
-./scripts/image.sh
-```
-
-Costruisce l'immagine da `~/qwen4-engine` e la passa a CRI-O. Non passa da un registry, perché il progetto originale non ha una licenza che permetta di pubblicarla.
-
-CRI-O usa lo stesso archivio del Podman di root: `sudo podman image prune -a` può cancellare le immagini del cluster. Podman senza `sudo` non lo tocca.
-
-Il tag è il commit del motore. Se lo script dice che il manifest è cambiato, salva e pubblica la modifica:
-
-```bash
-git commit -am "qwen4-engine: nuova immagine" && git push
-```
-
-## 9. Argo CD e tutto il resto
+## 8. Argo CD e tutto il resto
 
 Argo CD legge questo repo con una chiave di sola lettura. Se `~/.ssh/argocd_llm` esiste già ed è registrata su GitHub, salta questo blocco:
 
@@ -186,6 +171,22 @@ Lo script installa Flannel, crea i Secret con password casuali e avvia Argo CD, 
 kubectl get nodes                                                             # Ready
 kubectl get node llm-1 -o jsonpath='{.status.allocatable.amd\.com/gpu}{"\n"}' # 2, oppure 1 senza iGPU
 kubectl -n llm get gateway                                                    # PROGRAMMED True
+```
+
+## 9. Immagine del motore
+
+```bash
+./scripts/image.sh
+```
+
+Costruisce l'immagine da `~/qwen4-engine` e la pubblica nel registry del cluster, da cui la scarica ogni nodo. Si fa **una volta per versione, su un nodo solo**.
+
+Il registry non è raggiungibile da Internet, dalla LAN o dagli altri dispositivi Tailscale: risponde solo ai nodi e ai pod. L'immagine non va pubblicata altrove, perché il progetto originale non ha una licenza che lo permetta.
+
+Il tag è il commit del motore. Se lo script dice che il manifest è cambiato, salva e pubblica la modifica:
+
+```bash
+git commit -am "qwen4-engine: nuova immagine" && git push
 ```
 
 ## 10. Avviare il modello
@@ -335,16 +336,14 @@ sudo systemctl enable --now kubelet
 Solo per un nodo creato prima di questo cambio. **Il cluster non va rifatto:** etcd, volumi, Secret e Argo CD restano dove sono. Cambia il programma che avvia i container, che riscarica le immagini.
 
 1. Spegni il cluster come sopra, ma con `crictl -r unix:///run/containerd/containerd.sock` al posto di `crictl` e `containerd` al posto di `crio`.
-2. Prepara l'immagine e il nodo:
+2. Prepara il nodo:
 
    ```bash
    git pull
    ./scripts/node.sh llm-1
-   ./scripts/image.sh
    ```
 
-3. Se `image.sh` ha cambiato il manifest, fai commit e push.
-4. Riaccendi:
+3. Riaccendi:
 
    ```bash
    sudo systemctl disable --now containerd
@@ -352,7 +351,7 @@ Solo per un nodo creato prima di questo cambio. **Il cluster non va rifatto:** e
    kubectl get nodes -o wide               # CONTAINER-RUNTIME cri-o://1.37.x
    ```
 
-5. In Argo CD fai il Sync di `qwen4-engine`, che passa alla nuova immagine.
+4. Quando il registry è attivo lancia `./scripts/image.sh`, poi fai il Sync di `qwen4-engine`.
 
 **Per tornare indietro:** ferma kubelet e container, rimetti `unix:///run/containerd/containerd.sock` in `/var/lib/kubelet/config.yaml` e `/var/lib/kubelet/instance-config.yaml`, poi avvia containerd e kubelet. Le vecchie immagini sono ancora in `/var/lib/containerd`.
 
@@ -362,10 +361,13 @@ Per provare il motore in Kubernetes su un solo PC, senza Argo CD, Gateway, Prome
 
 > Questa variante non è stata provata su un cluster. Riusa pezzi già provati nella versione completa.
 
-1. Segui i passi da 1 a 8. Tailscale serve anche qui: dà al nodo un IP che non cambia.
-2. Al posto dei passi 9 e 10:
+1. Segui i passi da 1 a 7. Tailscale serve anche qui: dà al nodo un IP che non cambia.
+2. Al posto dei passi 8, 9 e 10:
 
    ```bash
+   ./scripts/local.sh
+   kubectl -n registry rollout status deploy/registry
+   ./scripts/image.sh
    ./scripts/local.sh
    kubectl -n llm get pods -w
    ```
@@ -385,7 +387,7 @@ Per provare il motore in Kubernetes su un solo PC, senza Argo CD, Gateway, Prome
 
 Dopo una modifica ai manifest rilancia `./scripts/local.sh`. Dopo una modifica al motore: commit in `~/qwen4-engine`, `./scripts/image.sh` e di nuovo `./scripts/local.sh`. Anche `./scripts/gpu.sh` funziona come sempre.
 
-**Per passare alla versione completa** riparti dal passo 9: Argo CD prende in gestione quello che trova, con gli stessi volumi e la stessa chiave. Fai prima il push delle modifiche locali, perché Argo CD legge da GitHub.
+**Per passare alla versione completa** riparti dal passo 8: Argo CD prende in gestione quello che trova, con gli stessi volumi e la stessa chiave. Fai prima il push delle modifiche locali, perché Argo CD legge da GitHub.
 
 ## Aggiungere il secondo nodo
 
@@ -397,7 +399,6 @@ Dopo una modifica ai manifest rilancia `./scripts/local.sh`. Dopo una modifica a
    ```bash
    cd ~/llm-cluster
    ./scripts/node.sh llm-2
-   ./scripts/image.sh
    ```
 
 3. Su `llm-1` crea il comando di ingresso, valido 24 ore:
@@ -440,10 +441,10 @@ tailscale ping llm-2                    # deve finire con "via <IP>", non con "v
 | Il nodo resta `NotReady` | Flannel non parte | `kubectl -n kube-flannel logs ds/kube-flannel-ds`. Di solito manca `tailscale0` |
 | Il kubelet non parte | Tailscale non ha un IP | `systemctl status tailscale-ready`, poi `journalctl -u kubelet -e` |
 | Il kubelet non parte dopo `pacman -Syu` | kubelet più nuovo del control plane | rivedi `IgnorePkg` al passo 3 e completa l'[aggiornamento](#aggiornare) |
-| L'IP Tailscale è cambiato | i certificati contengono quello vecchio | riassegna il vecchio IP dalla console di Tailscale |
+| L'IP Tailscale è cambiato | i certificati contengono quello vecchio | succede con un nuovo `tailscale login`. Nella console: menu del PC, **Edit machine IPv4**, rimetti il vecchio; poi `./scripts/node.sh` e `sudo systemctl restart kubelet` |
 | Application `Unknown` | Argo CD non legge il repo | controlla la deploy key e rilancia `./scripts/bootstrap.sh` |
-| Pod `ErrImageNeverPull` | manca l'immagine con quel tag | `./scripts/image.sh` su quel nodo. Può servire anche dopo uno spegnimento improvviso, se CRI-O ripulisce il suo archivio |
-| Pod `Pending` | GPU non viste, oppure `amd.com/gpu` maggiore di quelle presenti | verifica del passo 9, poi `kubectl -n llm describe pod qwen4-engine-0` |
+| Pod `ImagePullBackOff` su `qwen4-engine` | il registry è vuoto, spento, o non ha quel tag | `kubectl -n registry get pods`, poi `./scripts/image.sh` |
+| Pod `Pending` | GPU non viste, oppure `amd.com/gpu` maggiore di quelle presenti | verifica del passo 8, poi `kubectl -n llm describe pod qwen4-engine-0` |
 | Log con `no ROCm-capable device` | il pod vede una sola delle due GPU, o non ha il permesso di aprirle | con la iGPU attiva serve `amd.com/gpu: 2`. Per i permessi rilancia `./scripts/node.sh`, poi elimina il pod |
 | Poco contesto o velocità bassa | altri programmi occupano la VRAM | `kubectl -n llm logs qwen4-engine-0 \| grep 'other programs'`, chiudili e fai `gpu.sh pausa` e `riprendi` |
 | 401 | manca la chiave | aggiungi `Authorization: Bearer <chiave>` |
@@ -462,7 +463,7 @@ sudo rm -rf /etc/cni/net.d/10-flannel.conflist /var/lib/local-path
 sudo systemctl disable kubelet crio tailscale-ready
 sudo rm -rf /etc/systemd/system/tailscale-ready.service /etc/systemd/system/kubelet.service.d/20-tailscale.conf /usr/local/sbin/tailscale-ready
 sudo rm -f /etc/NetworkManager/conf.d/kubernetes.conf /etc/systemd/networkd.conf.d/llm-cluster.conf
-sudo rm -f /etc/crio/crio.conf.d/90-llm-cluster.conf /etc/kubernetes/llm-cluster.yaml /etc/kubernetes/llm-kubelet.env /etc/modules-load.d/llm-cluster.conf /etc/sysctl.d/99-llm-cluster.conf
+sudo rm -f /etc/crio/crio.conf.d/90-llm-cluster.conf /etc/containers/registries.conf.d/llm-cluster.conf /etc/kubernetes/llm-cluster.yaml /etc/kubernetes/llm-kubelet.env /etc/modules-load.d/llm-cluster.conf /etc/sysctl.d/99-llm-cluster.conf
 sudo systemctl unmask sleep.target suspend.target hibernate.target hybrid-sleep.target
 sudo reboot
 ```

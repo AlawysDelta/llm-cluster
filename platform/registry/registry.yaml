@@ -1,0 +1,70 @@
+# Registry privato per l'immagine del motore: la costruisce un PC solo, gli altri nodi la scaricano da qui.
+# Non ha password né TLS perché non esce dal cluster: ha solo un ClusterIP, raggiungibile da nodi e pod ma non dalla
+# tailnet o dalla LAN. I nodi lo trovano come "registry.llm" grazie a node/registries.conf.
+apiVersion: v1
+kind: Service
+metadata:
+  name: registry
+  namespace: registry
+spec:
+  clusterIP: 10.43.0.50                      # lo stesso in node/registries.conf e in scripts/image.sh
+  selector: { app: registry }
+  ports:
+    - { name: http, port: 5000, targetPort: http }
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: registry
+  namespace: registry
+spec:
+  accessModes: [ReadWriteOnce]
+  storageClassName: local-path
+  resources: { requests: { storage: 10Gi } } # i livelli uguali tra le versioni si salvano una volta sola
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: registry
+  namespace: registry
+spec:
+  replicas: 1
+  strategy: { type: Recreate }               # il volume è di un pod solo
+  selector:
+    matchLabels: { app: registry }
+  template:
+    metadata:
+      labels: { app: registry }
+    spec:
+      nodeSelector: { kubernetes.io/hostname: llm-1 }
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: registry
+          image: docker.io/library/registry:3.1.5
+          env:
+            - { name: OTEL_TRACES_EXPORTER, value: none }
+          ports:
+            - { name: http, containerPort: 5000 }
+          readinessProbe:
+            httpGet: { path: /, port: http }
+          livenessProbe:
+            httpGet: { path: /, port: http }
+            periodSeconds: 20
+          resources:
+            requests: { cpu: 10m, memory: 32Mi }
+            limits: { memory: 256Mi }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: [ALL] }
+          volumeMounts:
+            - { name: data, mountPath: /var/lib/registry }
+      volumes:
+        - name: data
+          persistentVolumeClaim: { claimName: registry }
