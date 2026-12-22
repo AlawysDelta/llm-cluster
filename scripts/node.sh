@@ -12,6 +12,9 @@ fail() { echo "ERRORE: $*" >&2; exit 1; }
 for c in kubeadm kubelet kubectl crio tailscale; do command -v "$c" >/dev/null || fail "manca $c (passo 3 di docs/setup.md)"; done
 IP=$(tailscale ip -4 2>/dev/null | head -1) || true
 [[ "$IP" == 100.* ]] || fail "Tailscale non è collegato: sudo tailscale up"
+ETCD=/etc/kubernetes/manifests/etcd.yaml
+! sudo test -e $ETCD || sudo grep -qF "https://$IP:2379" $ETCD ||
+  fail "l'IP Tailscale è cambiato: ora è $IP, il cluster usa $(sudo grep -oE 'advertise-client-urls=https://[0-9.]+' $ETCD | cut -d/ -f3). Adatta il cluster con ./scripts/change-ip.sh, oppure rimetti il vecchio nella console di Tailscale"
 [[ ! -e /usr/local/bin/k3s ]] || fail "k3s è ancora installato: /usr/local/bin/k3s-uninstall.sh"
 for s in docker firewalld; do
   ! systemctl is-active -q "$s" || fail "$s è attivo e può bloccare il traffico dei pod: sudo systemctl disable --now $s"
@@ -36,6 +39,7 @@ put node/crio.conf                /etc/crio/crio.conf.d/90-llm-cluster.conf
 put node/tailscale-ready          /usr/local/sbin/tailscale-ready 755
 put node/tailscale-ready.service  /etc/systemd/system/tailscale-ready.service
 put node/kubelet-tailscale.conf   /etc/systemd/system/kubelet.service.d/20-tailscale.conf
+put node/registries.conf          /etc/containers/registries.conf.d/llm-cluster.conf
 put node/modules.conf             /etc/modules-load.d/llm-cluster.conf
 put node/sysctl.conf              /etc/sysctl.d/99-llm-cluster.conf
 fill node/kubelet.env; put "$TMP" /etc/kubernetes/llm-kubelet.env
@@ -43,7 +47,10 @@ fill node/kubelet.env; put "$TMP" /etc/kubernetes/llm-kubelet.env
 if systemctl is-active -q systemd-networkd && [[ -n "$(put node/networkd.conf /etc/systemd/networkd.conf.d/llm-cluster.conf)" ]]; then
   sudo systemctl restart systemd-networkd
 fi
-grep -qE "^$IP[[:space:]]+$NAME\$" /etc/hosts || echo "$IP $NAME" | sudo tee -a /etc/hosts >/dev/null
+grep -qE "^$IP[[:space:]]+$NAME\$" /etc/hosts || {
+  sudo sed -i "/^100\.[0-9.]*[[:space:]]\+$NAME\$/d" /etc/hosts      # un IP precedente
+  echo "$IP $NAME" | sudo tee -a /etc/hosts >/dev/null
+}
 for f in config.yaml instance-config.yaml; do      # nodo già creato con containerd
   ! sudo grep -qs containerd.sock "/var/lib/kubelet/$f" || sudo sed -i 's|unix://.*containerd.sock|unix:///run/crio/crio.sock|' "/var/lib/kubelet/$f"
 done
