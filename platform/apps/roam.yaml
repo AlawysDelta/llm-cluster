@@ -17,8 +17,9 @@ spec:
     namespace: roam
   syncPolicy:
     automated:
-      prune: false
+      prune: true          # toglie le vecchie versioni degli script; i volumi hanno Prune=false
       selfHeal: false      # il ripristino ferma Roam per un momento
     syncOptions:
       - CreateNamespace=true
+      - PruneLast=true
       - ServerSideApply=true
