@@ -3,10 +3,6 @@ kind: Kustomization
 resources:
   - monitors.yaml
 configMapGenerator:
-  - name: dashboard-llama
-    namespace: monitoring
-    files:
-      - dashboards/llama.json
   - name: dashboard-qwen4-engine
     namespace: monitoring
     files:

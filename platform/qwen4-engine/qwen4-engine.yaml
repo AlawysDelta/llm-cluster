@@ -1,6 +1,6 @@
-# Motore dedicato a Qwen4-35B-A3B. Usa la GPU da solo: non può girare insieme a llama.
-# L'immagine non è in un registry (il progetto originale non ha una licenza). Va costruita e importata su ogni nodo:
-#   podman build -t qwen4-engine:dev . && podman save qwen4-engine:dev | sudo k3s ctr images import -
+# Qwen4-35B-A3B con qwen4-engine, una GPU per pod.
+# L'immagine non sta in un registry (il progetto originale non ha una licenza): scripts/image.sh la costruisce,
+# la importa in containerd e aggiorna qui il tag, che è il commit del motore.
 apiVersion: apps/v1
 kind: StatefulSet
 metadata:
@@ -8,8 +8,12 @@ metadata:
   namespace: llm
 spec:
   serviceName: qwen4-engine
-  replicas: 1
+  replicas: 1                                # uno per GPU
   podManagementPolicy: Parallel
+  updateStrategy:
+    type: RollingUpdate
+    rollingUpdate:
+      partition: 0                           # con due nodi, 1 aggiorna solo qwen4-engine-1
   selector:
     matchLabels: { app: qwen4-engine }
   template:
@@ -40,7 +44,7 @@ spec:
             - |
               cd /models
               get() {
-                [ -f "$1" ] && return
+                if [ -f "$1" ]; then rm -f "$1.part"; return; fi      # già scaricato, o copiato a mano
                 curl -fL --retry 10 --retry-delay 10 -C - -o "$1.part" "$R/$2"
                 echo "$3  $1.part" | sha256sum -c - || { rm "$1.part"; exit 1; }
                 mv "$1.part" "$1"
@@ -58,8 +62,8 @@ spec:
             - { name: models, mountPath: /models }
       containers:
         - name: qwen4-engine
-          image: localhost/qwen4-engine:dev
-          imagePullPolicy: IfNotPresent
+          image: localhost/qwen4-engine:7012d25
+          imagePullPolicy: Never             # se manca, il pod dice ErrImageNeverPull
           args: [--host, 0.0.0.0, --port, "9932", --shelf, "10"]
           env:
             - name: QWEN4_API_KEY            # senza chiave il motore non ascolta in rete

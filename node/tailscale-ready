@@ -1,0 +1,10 @@
+#!/bin/sh
+# Attende l'IP di Tailscale, massimo 2 minuti: etcd e API server ascoltano su quello
+set -eu
+n=0
+until ip -4 addr show dev tailscale0 2>/dev/null | grep -q 'inet 100'; do
+  n=$((n+1)); [ "$n" -le 60 ] || exit 1; sleep 2
+done
+# Tailscale non deve cercare l'altro nodo dentro la rete dei pod, che a sua volta passa da Tailscale
+while ip -4 rule del priority 5204 2>/dev/null; do :; done
+ip -4 rule add priority 5204 iif lo to 10.42.0.0/16 ipproto udp sport 41641 dport 41641 prohibit

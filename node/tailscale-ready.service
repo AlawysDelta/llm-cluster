@@ -1,0 +1,13 @@
+[Unit]
+Description=Attende Tailscale e prepara il routing per Kubernetes
+Wants=tailscaled.service
+After=tailscaled.service
+PartOf=tailscaled.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/sbin/tailscale-ready
+
+[Install]
+WantedBy=multi-user.target

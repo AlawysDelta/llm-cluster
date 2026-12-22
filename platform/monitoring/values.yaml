@@ -1,5 +1,5 @@
 # Dal lab, ridotto: solo Prometheus, Grafana e node-exporter. Niente Loki, Tempo e OTel.
-# Sta su llm-2, per non sommarsi ad Argo CD su llm-1.
+# Con due nodi conviene spostare i tre nodeSelector su llm-2: Argo CD occupa già llm-1.
 crds:
   enabled: true
 defaultRules:
@@ -8,7 +8,7 @@ alertmanager:
   enabled: false
 kubeStateMetrics:
   enabled: false
-# k3s li incorpora in un solo processo, e non usa etcd con un solo server
+# kubeadm li fa ascoltare solo su 127.0.0.1, dove Prometheus non arriva
 kubeControllerManager: { enabled: false }
 kubeScheduler: { enabled: false }
 kubeProxy: { enabled: false }

@@ -1,0 +1,22 @@
+# kube-flannel.yml è quello di flannel v0.29.0, senza modifiche: per aggiornare sostituisci il file
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - kube-flannel.yml
+patches:
+  - patch: |-
+      apiVersion: v1
+      kind: ConfigMap
+      metadata: { name: kube-flannel-cfg, namespace: kube-flannel }
+      data:
+        net-conf.json: |
+          {
+            "Network": "10.42.0.0/16",
+            "EnableNFTables": true,
+            "Backend": { "Type": "vxlan" }
+          }
+  - target: { kind: DaemonSet, name: kube-flannel-ds }
+    patch: |-
+      - op: add
+        path: /spec/template/spec/containers/0/args/-
+        value: --iface=tailscale0

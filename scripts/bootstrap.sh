@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Installa Argo CD e gli affida il resto. Da lanciare su llm-1 con i due nodi Ready. Si può rilanciare.
+# Installa Flannel e Argo CD, che pensa al resto. Da lanciare su llm-1 dopo kubeadm init. Si può rilanciare.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 export KUBECONFIG="${KUBECONFIG:-$HOME/.kube/config}"
@@ -13,8 +13,12 @@ for c in kubectl helm git openssl; do command -v "$c" >/dev/null || fail "manca 
 [[ -f "$KEY" ]] || fail "manca la deploy key $KEY"
 GIT_SSH_COMMAND="ssh -i $KEY -o IdentitiesOnly=yes -o BatchMode=yes" \
   git ls-remote --exit-code "$REPO" main >/dev/null || fail "la deploy key non legge il branch main di $REPO"
-#kubectl wait --for=condition=Ready --timeout=60s node/llm-1 ||
- # fail "servono i nodi llm-1 e llm-2 Ready: contesto kubectl giusto?"
+kubectl get node llm-1 >/dev/null || fail "non trovo il nodo llm-1: contesto kubectl giusto?"
+
+# --- Rete dei pod: senza, il nodo resta NotReady e Argo CD non parte. Poi la gestisce Argo CD ---
+kubectl apply --server-side --force-conflicts -k platform/flannel
+kubectl wait --for=condition=Ready --timeout=180s node/llm-1 ||
+  fail "llm-1 non diventa Ready: kubectl -n kube-flannel logs ds/kube-flannel-ds"
 
 # --- Secret: nascono qui, mai in Git ---
 for ns in argocd monitoring llm; do
@@ -28,8 +32,8 @@ kubectl -n argocd create secret generic repo-llm \
 kubectl -n monitoring get secret grafana-admin >/dev/null 2>&1 ||
   kubectl -n monitoring create secret generic grafana-admin \
     --from-literal=admin-user=admin --from-literal=admin-password="$(openssl rand -base64 24)"
-kubectl -n llm get secret llama-api-key >/dev/null 2>&1 ||
-  kubectl -n llm create secret generic llama-api-key \
+kubectl -n llm get secret qwen4-api-key >/dev/null 2>&1 ||
+  kubectl -n llm create secret generic qwen4-api-key \
     --from-literal=api-key="$(openssl rand -hex 32)"
 
 # --- Argo CD, poi il resto da Git ---
