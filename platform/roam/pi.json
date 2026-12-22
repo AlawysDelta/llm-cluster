@@ -1,0 +1,6 @@
+{
+  "plugins": {
+    "deny": ["pi.ssh", "pi.radius"],
+    "allowSources": []
+  }
+}

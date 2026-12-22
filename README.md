@@ -14,6 +14,7 @@ Qwen4-35B-A3B su Kubernetes con [qwen4-engine](https://github.com/AlawysDelta/qw
 | 3 | `monitoring` | Prometheus, Grafana, node-exporter |
 | 4 | `metrics` | raccolta da qwen4-engine ed Envoy, dashboard |
 | 5 | `qwen4-engine` | il modello: **Sync manuale** |
+| 6 | `roam` | [Pi Roam](https://github.com/earendil-works/pi/tree/main/apps/roam), agenti che scrivono codice, e la copia dei suoi dati |
 
 | Script | Cosa fa |
 |---|---|
@@ -23,6 +24,7 @@ Qwen4-35B-A3B su Kubernetes con [qwen4-engine](https://github.com/AlawysDelta/qw
 | `scripts/bootstrap.sh` | installa Flannel e Argo CD, crea i Secret |
 | `scripts/local.sh` | versione leggera per i test locali, senza Argo CD, Gateway e metriche |
 | `scripts/image.sh` | costruisce l'immagine del motore e la pubblica nel registry del cluster |
+| `scripts/roam.sh` | prepara Roam, lo apre, elenca e ripristina le copie |
 | `scripts/gpu.sh` | libera la GPU e la riprende |
 | `scripts/bench.sh` | prova veloce delle prestazioni |
 | `scripts/bench-nodes.py` | prova con più nodi: velocità, sessioni fisse, distribuzione, carico |

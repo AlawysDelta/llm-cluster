@@ -1,0 +1,56 @@
+# La copia dei dati di Roam su un altro nodo. È questo pod a scaricarla: da Roam le copie non si possono toccare.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: roam-backup
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=false,Delete=false
+spec:
+  accessModes: [ReadWriteOnce]
+  storageClassName: local-path
+  resources: { requests: { storage: 60Gi } }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: roam-backup
+spec:
+  replicas: 1
+  strategy: { type: Recreate }
+  selector:
+    matchLabels: { app: roam-backup }
+  template:
+    metadata:
+      labels: { app: roam-backup }
+    spec:
+      nodeSelector: { kubernetes.io/hostname: fedora }
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: pull
+          image: registry.llm/pi-roam:1.11.0-1
+          command: [/usr/bin/tini, --, /bin/bash, /scripts/pull.sh]
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: [ALL] }
+          resources:
+            requests: { cpu: 10m, memory: 16Mi }
+            limits: { memory: 256Mi }
+          volumeMounts:
+            - { name: backup, mountPath: /backup }
+            - { name: scripts, mountPath: /scripts }
+            - { name: backup-key, mountPath: /run/secrets/backup, readOnly: true }
+      volumes:
+        - name: backup
+          persistentVolumeClaim: { claimName: roam-backup }
+        - name: scripts
+          configMap: { name: roam-scripts }
+        - name: backup-key
+          secret: { secretName: roam, items: [{ key: rsyncd.secrets, path: rsyncd.secrets }] }

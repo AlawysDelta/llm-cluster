@@ -432,6 +432,33 @@ tailscale ping llm-2                    # deve finire con "via <IP>", non con "v
 - Se un nodo cade, usa l'indirizzo dell'altro: non c'è un IP unico.
 - Le sessioni vengono distribuite senza guardare il carico, quindi una GPU può essere piena e l'altra libera.
 
+## Roam
+
+[Pi Roam](https://github.com/earendil-works/pi/tree/main/apps/roam) è un'app web con agenti che scrivono codice ed eseguono comandi, usando il modello del cluster. Richiede il secondo nodo per le copie: in `platform/roam/backup.yaml` metti il suo nome in `kubernetes.io/hostname`.
+
+```bash
+./scripts/roam.sh prepara     # una volta, e a ogni nuova versione: crea le chiavi e pubblica l'immagine
+./scripts/roam.sh apri        # stampa il link per entrare; lascia aperto il terminale
+```
+
+**Cosa possono fare gli agenti.** Lavorano solo nella home del pod: clona lì i repo, via HTTPS. Non vedono i file dei PC:
+
+- le macchine SSH e Radius sono disattivate in `platform/roam/pi.json`, che dal pod non si può modificare;
+- il pod esce solo verso Internet, il DNS e il Gateway del modello. PC, LAN, tailnet, registry e API di Kubernetes sono bloccati da `platform/roam/firewall.sh`.
+
+Possono però leggere la API key del modello e tutto quello che metti nel pod, e inviarlo su Internet. Usa token Git con i permessi minimi.
+
+**Copie.** Ogni 15 minuti il secondo nodo scarica i dati di Roam, compreso il codice non ancora inviato a Git ma senza `node_modules`, `.venv` e `.cache`. Tiene le ultime 48 copie, cioè circa 12 ore: per tenere il lavoro più a lungo usa Git. Se `llm-1` si spegne Roam si ferma, ma i dati sono al sicuro:
+
+```bash
+./scripts/roam.sh copie
+./scripts/roam.sh ripristina copia-20261222T212354Z
+```
+
+Le copie contengono anche le chiavi salvate in Roam: chi amministra il secondo nodo può leggerle.
+
+**Nuova versione:** cambia il tag nelle due righe `image:` di `platform/roam/` (`versione-1`), lancia `./scripts/roam.sh prepara`, poi commit e push.
+
 ## Problemi comuni
 
 | Sintomo | Causa probabile | Cosa fare |
@@ -449,6 +476,7 @@ tailscale ping llm-2                    # deve finire con "via <IP>", non con "v
 | Poco contesto o velocità bassa | altri programmi occupano la VRAM | `kubectl -n llm logs qwen4-engine-0 \| grep 'other programs'`, chiudili e fai `gpu.sh pausa` e `riprendi` |
 | 401 | manca la chiave | aggiungi `Authorization: Bearer <chiave>` |
 | Un nodo va a metà velocità, avviso `Qwen4AnticipazioneGuasta` in Prometheus | difetto ancora da capire, visto su un solo PC: il motore non anticipa più i token. Le risposte restano giuste | ricarica il modello: `./scripts/gpu.sh pausa qwen4-engine-1`, poi `riprendi` |
+| Pod di `roam` in `ImagePullBackOff` o `CreateContainerConfigError` | manca l'immagine o il Secret | `./scripts/roam.sh prepara` |
 | 503 dal Gateway | motore in pausa o in avvio | `./scripts/gpu.sh stato` |
 | Gateway non `PROGRAMMED` con Envoy attivo | stato non ricalcolato | `kubectl -n envoy-gateway-system rollout restart deploy/envoy-gateway` |
 

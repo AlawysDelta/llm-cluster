@@ -1,0 +1,25 @@
+{
+  "providers": {
+    "qwen4": {
+      "name": "Qwen4 sul cluster",
+      "baseUrl": "http://envoy-llm-eg-c6d0e685.envoy-gateway-system.svc.cluster.local/v1",
+      "api": "openai-completions",
+      "apiKey": "!cat /run/secrets/roam/api-key",
+      "models": [
+        {
+          "id": "qwen4-35b-a3b",
+          "name": "Qwen4 35B",
+          "reasoning": true,
+          "contextWindow": 262080,
+          "maxTokens": 32768,
+          "compat": {
+            "thinkingFormat": "qwen-chat-template",
+            "supportsStore": false,
+            "sendSessionAffinityHeaders": true,
+            "sessionAffinityFormat": "openrouter"
+          }
+        }
+      ]
+    }
+  }
+}
