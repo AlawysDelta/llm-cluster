@@ -7,6 +7,10 @@ configMapGenerator:
     namespace: monitoring
     files:
       - dashboards/llama.json
+  - name: dashboard-qwen4-engine
+    namespace: monitoring
+    files:
+      - dashboards/qwen4-engine.json
 generatorOptions:
   disableNameSuffixHash: true
   labels:

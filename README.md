@@ -9,7 +9,7 @@ sono in [docs/guida.md](docs/guida.md).
 | 1 | `amd-device-plugin`, `envoy-gateway` | GPU come risorsa, controller del Gateway |
 | 2 | `gateway` | Envoy su ogni nodo, porta 30080 |
 | 3 | `monitoring` | Prometheus, Grafana, node-exporter |
-| 4 | `metrics` | raccolta da llama.cpp ed Envoy, dashboard |
+| 4 | `metrics` | raccolta da llama.cpp, qwen4-engine ed Envoy, dashboard |
 | 5 | `llama` | il modello: **Sync manuale** |
 
 Struttura e manifest derivano da `AlawysDelta/lab`.
