@@ -19,6 +19,7 @@ Qwen4-35B-A3B su Kubernetes con [qwen4-engine](https://github.com/AlawysDelta/qw
 |---|---|
 | `scripts/packages.sh` | installa i pacchetti, su Arch, Debian, Ubuntu e Fedora |
 | `scripts/node.sh` | prepara il PC per kubeadm |
+| `scripts/change-ip.sh` | adatta il cluster se cambia l'IP Tailscale di `llm-1` |
 | `scripts/bootstrap.sh` | installa Flannel e Argo CD, crea i Secret |
 | `scripts/local.sh` | versione leggera per i test locali, senza Argo CD, Gateway e metriche |
 | `scripts/image.sh` | costruisce l'immagine del motore e la pubblica nel registry del cluster |

@@ -14,7 +14,7 @@ IP=$(tailscale ip -4 2>/dev/null | head -1) || true
 [[ "$IP" == 100.* ]] || fail "Tailscale non è collegato: sudo tailscale up"
 ETCD=/etc/kubernetes/manifests/etcd.yaml
 ! sudo test -e $ETCD || sudo grep -qF "https://$IP:2379" $ETCD ||
-  fail "l'IP Tailscale è cambiato: ora è $IP, il cluster usa $(sudo grep -oE 'advertise-client-urls=https://[0-9.]+' $ETCD | cut -d/ -f3). Rimetti quello vecchio nella console di Tailscale: Edit machine IPv4"
+  fail "l'IP Tailscale è cambiato: ora è $IP, il cluster usa $(sudo grep -oE 'advertise-client-urls=https://[0-9.]+' $ETCD | cut -d/ -f3). Adatta il cluster con ./scripts/change-ip.sh, oppure rimetti il vecchio nella console di Tailscale"
 [[ ! -e /usr/local/bin/k3s ]] || fail "k3s è ancora installato: /usr/local/bin/k3s-uninstall.sh"
 for s in docker firewalld; do
   ! systemctl is-active -q "$s" || fail "$s è attivo e può bloccare il traffico dei pod: sudo systemctl disable --now $s"

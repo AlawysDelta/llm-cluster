@@ -441,7 +441,7 @@ tailscale ping llm-2                    # deve finire con "via <IP>", non con "v
 | Il nodo resta `NotReady` | Flannel non parte | `kubectl -n kube-flannel logs ds/kube-flannel-ds`. Di solito manca `tailscale0` |
 | Il kubelet non parte | Tailscale non ha un IP | `systemctl status tailscale-ready`, poi `journalctl -u kubelet -e` |
 | Il kubelet non parte dopo `pacman -Syu` | kubelet più nuovo del control plane | rivedi `IgnorePkg` al passo 3 e completa l'[aggiornamento](#aggiornare) |
-| L'IP Tailscale è cambiato | i certificati contengono quello vecchio | succede con un nuovo `tailscale login`. Nella console: menu del PC, **Edit machine IPv4**, rimetti il vecchio; poi `./scripts/node.sh` e `sudo systemctl restart kubelet` |
+| `kubectl` va in timeout, l'IP Tailscale è cambiato | i certificati contengono quello vecchio. Succede con un nuovo `tailscale login` | `./scripts/change-ip.sh` adatta il cluster. Se gestisci la tailnet puoi anche rimettere il vecchio IP: **Edit machine IPv4** nella console |
 | Application `Unknown` | Argo CD non legge il repo | controlla la deploy key e rilancia `./scripts/bootstrap.sh` |
 | Pod `ImagePullBackOff` su `qwen4-engine` | il registry è vuoto, spento, o non ha quel tag | `kubectl -n registry get pods`, poi `./scripts/image.sh` |
 | Pod `Pending` | GPU non viste, oppure `amd.com/gpu` maggiore di quelle presenti | verifica del passo 8, poi `kubectl -n llm describe pod qwen4-engine-0` |
