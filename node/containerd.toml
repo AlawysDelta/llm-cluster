@@ -1,6 +1,10 @@
 # Il resto sono i valori predefiniti di containerd
 version = 3
 
+[plugins.'io.containerd.cri.v1.runtime']
+  # /dev/kfd e /dev/dri diventano dell'utente del pod: su Debian e Ubuntu sono riservati al gruppo render
+  device_ownership_from_security_context = true
+
 [plugins.'io.containerd.cri.v1.runtime'.containerd.runtimes.runc]
   runtime_type = 'io.containerd.runc.v2'
   [plugins.'io.containerd.cri.v1.runtime'.containerd.runtimes.runc.options]
