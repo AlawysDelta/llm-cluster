@@ -2,6 +2,8 @@
 # Pi Roam: app web con agenti che lavorano solo dentro il loro pod.
 # Uso: ./scripts/roam.sh prepara             chiavi e immagine (la prima volta e a ogni nuova versione)
 #      ./scripts/roam.sh apri                apre l'accesso su http://localhost:8799 e scrive il link per entrare
+#      ./scripts/roam.sh tunnel              salva il token del tunnel Cloudflare e lo accende
+#      ./scripts/roam.sh tunnel spegni       toglie il token: Roam non è più raggiungibile da Internet
 #      ./scripts/roam.sh copie               elenca le copie dei dati
 #      ./scripts/roam.sh ripristina <copia>  rimette i dati di una copia; quelli attuali restano in una cartella a parte
 set -euo pipefail
@@ -29,6 +31,26 @@ apri)
   echo "Apri questo link (vale una volta sola), poi lascia aperto questo terminale:"
   k exec deploy/roam -c roam -- /usr/local/bin/pi-roam | grep -oE 'http://127\.0\.0\.1:8799/[A-Za-z0-9_/#.-]+' | sed 's/127\.0\.0\.1/localhost/' | head -1
   k port-forward deploy/roam 8799 >/dev/null
+  ;;
+tunnel)
+  if [ "${2:-}" = spegni ]; then
+    k delete secret cloudflared --ignore-not-found
+    echo "Il tunnel si chiude entro un paio di minuti. Per chiuderlo subito: kubectl -n roam rollout restart deploy/roam"
+    exit
+  fi
+  read -rsp "Incolla il token del tunnel (non si vede) e premi Invio: " TOKEN; echo
+  TOKEN=${TOKEN##* }                           # va bene anche il comando intero copiato da Cloudflare
+  [[ "$TOKEN" =~ ^eyJ[A-Za-z0-9+/=_-]{60,}$ ]] || fail "non sembra un token di Cloudflare: inizia con eyJ"
+  k delete secret cloudflared --ignore-not-found >/dev/null
+  k create secret generic cloudflared --from-file=token=<(printf %s "$TOKEN")
+  echo "Aspetto che il tunnel si colleghi, fino a 3 minuti..."
+  SINCE=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+  for _ in $(seq 60); do
+    LOG=$(k logs deploy/roam -c tunnel --since-time="$SINCE" 2>/dev/null || true)
+    if grep -q 'Registered tunnel connection' <<<"$LOG"; then echo "Tunnel collegato."; exit; fi
+    sleep 3
+  done
+  fail "il tunnel non si collega: kubectl -n roam logs deploy/roam -c tunnel"
   ;;
 copie) k exec deploy/roam-backup -- sh -c 'cd /backup && du -sh copia-*' ;;
 ripristina)
@@ -63,5 +85,5 @@ POD
   k exec deploy/roam-backup -- tar -C "/backup/$COPY" --exclude=./.copia-del -cf - . | k exec -i roam-ripristino -- /usr/bin/tar -C /home/node --no-overwrite-dir -xpf -
   echo "Ripristinata $COPY. I dati di prima sono in ~/$OLD, dentro il pod: cancellali quando non servono più."
   ;;
-*) sed -n '3,6s/^# *//p' "$0" >&2; exit 1 ;;
+*) sed -n '3,8s/^# *//p' "$0" >&2; exit 1 ;;
 esac

@@ -1,5 +1,5 @@
 # Pi Roam: app web con agenti che scrivono codice ed eseguono comandi, solo dentro questo pod.
-# Ascolta solo su localhost: ci si entra con kubectl port-forward. Un pod solo, perché i dati sono in SQLite.
+# Ascolta solo su localhost: ci si entra con kubectl port-forward o con il tunnel Cloudflare. Un pod solo, perché i dati sono in SQLite.
 apiVersion: v1
 kind: Service
 metadata:
@@ -100,7 +100,25 @@ spec:
             - { name: snapshot-tmp, mountPath: /tmp }
             - { name: scripts, mountPath: /scripts }
             - { name: backup-key, mountPath: /run/secrets/backup, readOnly: true }
+        - name: tunnel                         # container a parte: gli agenti non vedono il token
+          image: *image
+          command: [/usr/bin/tini, --, /bin/sh, /scripts/tunnel.sh]
+          env: *trusted
+          securityContext: *locked
+          resources:
+            requests: { cpu: 10m, memory: 32Mi }
+            limits: { memory: 256Mi }
+          volumeMounts:
+            - { name: cloudflared, mountPath: /cloudflared, readOnly: true }
+            - { name: scripts, mountPath: /scripts }
+            - { name: tunnel-token, mountPath: /run/secrets/cloudflared, readOnly: true }
       volumes:
+        - name: cloudflared                    # solo il programma, dall'immagine ufficiale
+          image:
+            reference: docker.io/cloudflare/cloudflared:2026.12.2@sha256:1984c699f48667554b8249e4f4953bf3d217ec20a9f6974a3770fb79712087e4
+            pullPolicy: IfNotPresent
+        - name: tunnel-token
+          secret: { secretName: cloudflared, optional: true }
         - name: home
           persistentVolumeClaim: { claimName: roam-home }
         - { name: tmp, emptyDir: { sizeLimit: 10Gi } }
