@@ -1,0 +1,20 @@
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: qwen4-engine
+  namespace: llm
+spec:
+  groups:
+    - name: qwen4-engine
+      rules:
+        # Visto il 22/12/2026 su fedora: risposte giuste ma a metà velocità, e il pod resta Ready. Di norma ne accetta circa il 60%
+        - alert: Qwen4AnticipazioneGuasta
+          expr: |
+            sum by (pod) (increase(llamacpp:spec_decode_num_accepted_tokens_total{job="qwen4-engine"}[2m]))
+              / sum by (pod) (increase(llamacpp:spec_decode_num_draft_tokens_total{job="qwen4-engine"}[2m])) < 0.10
+            and sum by (pod) (increase(llamacpp:spec_decode_num_draft_tokens_total{job="qwen4-engine"}[2m])) > 500
+          keep_firing_for: 10m               # resta visibile anche se le richieste finiscono
+          labels: { severity: warning }
+          annotations:
+            summary: "{{ $labels.pod }} va a metà velocità: accetta solo il {{ $value | humanizePercentage }} dei token anticipati"
+            description: "Ricarica il modello: ./scripts/gpu.sh pausa {{ $labels.pod }} && ./scripts/gpu.sh riprendi {{ $labels.pod }}"

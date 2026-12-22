@@ -448,6 +448,7 @@ tailscale ping llm-2                    # deve finire con "via <IP>", non con "v
 | Log con `no ROCm-capable device` | il pod vede una sola delle due GPU, o non ha il permesso di aprirle | con la iGPU attiva serve `amd.com/gpu: 2`. Per i permessi rilancia `./scripts/node.sh`, poi elimina il pod |
 | Poco contesto o velocità bassa | altri programmi occupano la VRAM | `kubectl -n llm logs qwen4-engine-0 \| grep 'other programs'`, chiudili e fai `gpu.sh pausa` e `riprendi` |
 | 401 | manca la chiave | aggiungi `Authorization: Bearer <chiave>` |
+| Un nodo va a metà velocità, avviso `Qwen4AnticipazioneGuasta` in Prometheus | difetto ancora da capire, visto su un solo PC: il motore non anticipa più i token. Le risposte restano giuste | ricarica il modello: `./scripts/gpu.sh pausa qwen4-engine-1`, poi `riprendi` |
 | 503 dal Gateway | motore in pausa o in avvio | `./scripts/gpu.sh stato` |
 | Gateway non `PROGRAMMED` con Envoy attivo | stato non ricalcolato | `kubectl -n envoy-gateway-system rollout restart deploy/envoy-gateway` |
 
