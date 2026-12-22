@@ -1,12 +1,12 @@
 # Setup completo: qwen4-engine su Kubernetes
 
-Da un PC Arch con una RX 9070 XT a un'API compatibile con OpenAI, raggiungibile da tutti i tuoi dispositivi Tailscale. Il cluster nasce con kubeadm e Argo CD installa il resto da questo repo.
+Da un PC Linux con una RX 9070 XT a un'API compatibile con OpenAI, raggiungibile da tutti i tuoi dispositivi Tailscale. Il cluster nasce con kubeadm e Argo CD installa il resto da questo repo.
 
 La guida installa **un nodo**. Ci sono poi due varianti: una [versione leggera per i test locali](#versione-leggera-per-i-test-locali), senza Argo CD, Gateway e metriche, e l'aggiunta di un [secondo nodo](#aggiungere-il-secondo-nodo).
 
-> **Cosa è stato provato** (22/12/2026), in nodi Arch di prova dentro container: tutti gli script tranne `local.sh`, `kubeadm init` e `join`, Argo CD, Gateway, metriche, riavvio di Tailscale e del nodo, due nodi sulla stessa rete, disinstallazione. Lì il motore usava un modello simulato; la GPU vera è stata provata in un pod con un piccolo test, e il modello vero nella stessa immagine ma fuori da Kubernetes.
+> **Cosa è stato provato** (22/12/2026). Con containerd, prima del passaggio a CRI-O: installazione completa su Arch, anche con il modello vero, e preparazione del nodo fino al DNS su Debian 13, Ubuntu 24.04 e Fedora 43, in container. L'immagine del motore dà le stesse risposte e la stessa velocità di prima.
 >
-> **Non ancora provato:** l'installazione su un PC reale, due nodi in case diverse, l'aggiornamento di Kubernetes, il rinnovo dei certificati e la versione leggera.
+> **Non ancora provato:** un cluster con CRI-O, il passaggio da containerd, due nodi in case diverse, l'aggiornamento di Kubernetes, il rinnovo dei certificati e la versione leggera.
 
 ## Cosa ottieni
 
@@ -17,7 +17,7 @@ client Tailscale -> <IP Tailscale>:30080 -> Envoy Gateway -> qwen4-engine-0 -> R
 
 | Parte | Scelta | Perché |
 |---|---|---|
-| Cluster | kubeadm, containerd | control plane e modello sullo stesso PC |
+| Cluster | kubeadm, CRI-O | control plane e modello sullo stesso PC |
 | Rete tra i nodi | Tailscale | nessuna porta aperta sul router |
 | Rete dei pod | Flannel su `tailscale0` | Cilium e Tailscale marcano i pacchetti con gli stessi bit, e il [conflitto è ancora aperto](https://github.com/cilium/cilium/issues/36104) |
 | kube-proxy e Flannel | nftables | usano tabelle proprie, separate da quelle di Tailscale |
@@ -29,7 +29,9 @@ client Tailscale -> <IP Tailscale>:30080 -> Envoy Gateway -> qwen4-engine-0 -> R
 
 ## Prima di iniziare
 
-- Un PC Arch con RX 9070 XT, 32 GB di RAM e una CPU con AVX-512, per esempio un Ryzen 7000 o 9000.
+- Un PC con RX 9070 XT, 32 GB di RAM e una CPU con AVX-512, per esempio un Ryzen 7000 o 9000.
+- Arch, Debian 13, Ubuntu 24.04 o successivo, Fedora, o una derivata con systemd.
+- Un kernel recente, perché la scheda è nuova: qui è provata con il 7.3. Per le Radeon AMD [indica](https://rocm.docs.amd.com/en/docs-10.2.0/compatibility/compatibility-matrix.html) il 7.0 su Ubuntu, cioè quello HWE sulla 24.04. Su Debian 13 prendilo dai backports.
 - Circa 60 GB liberi su NVMe, 100 se conservi anche una copia dei pesi fuori dal cluster.
 - Un account Tailscale e accesso a GitHub via SSH.
 - Nessun altro Kubernetes sul PC. Se c'è k3s: `/usr/local/bin/k3s-uninstall.sh`, poi riavvia.
@@ -42,22 +44,34 @@ client Tailscale -> <IP Tailscale>:30080 -> Envoy Gateway -> qwen4-engine-0 -> R
 
 Se disattivi la iGPU, in `platform/qwen4-engine/qwen4-engine.yaml` metti `amd.com/gpu: 1`. Con la iGPU attiva serve `2`: ROCm deve poter aprire entrambe, anche se usa solo la 9070 XT.
 
-## 2. Pacchetti
+## 2. I due repo
+
+Installa git, se manca: `sudo pacman -S git`, `sudo apt install git` oppure `sudo dnf install git`. I due repo vanno uno accanto all'altro. Se li hai già, aggiornali con `git pull`.
 
 ```bash
-sudo pacman -Syu
-sudo pacman -S --needed linux-firmware kubeadm kubelet kubectl containerd cni-plugins tailscale podman helm git openssh openssl jq
+cd ~
+git clone git@github.com:AlawysDelta/llm-cluster.git
+git clone git@github.com:AlawysDelta/qwen4-engine.git
 ```
 
-ROCm non serve sul PC: le librerie sono nell'immagine del motore.
+## 3. Pacchetti
 
-**Blocca la versione di Kubernetes.** In `/etc/pacman.conf`, sotto `[options]`:
+```bash
+cd ~/llm-cluster
+./scripts/packages.sh
+```
+
+Lo script riconosce la distribuzione e installa Kubernetes e CRI-O 1.37, Tailscale, Podman, Helm e il resto. Su Debian, Ubuntu e Fedora aggiunge i repository ufficiali che servono. Si può rilanciare.
+
+ROCm non serve sul PC: le librerie sono nell'immagine del motore. Dal PC arriva solo il driver `amdgpu` del kernel.
+
+**Solo su Arch, blocca la versione di Kubernetes.** In `/etc/pacman.conf`, sotto `[options]`:
 
 ```ini
-IgnorePkg = kubeadm kubelet kubectl
+IgnorePkg = kubeadm kubelet kubectl cri-o
 ```
 
-Senza questa riga un normale `pacman -Syu` può portare il kubelet a una versione più nuova del control plane, combinazione non supportata. Questa configurazione è provata con la 1.37; Envoy Gateway 1.10 [non supporta ancora la 1.38](https://gateway.envoyproxy.io/news/releases/matrix/). Come aggiornare è spiegato [più avanti](#aggiornare).
+Senza questa riga un normale `pacman -Syu` può portare il kubelet a una versione più nuova del control plane, combinazione non supportata. Sulle altre distribuzioni non serve: il repository contiene solo la 1.37. Envoy Gateway 1.10 [non supporta ancora la 1.38](https://gateway.envoyproxy.io/news/releases/matrix/). Come aggiornare è spiegato [più avanti](#aggiornare).
 
 Riavvia, poi verifica:
 
@@ -70,7 +84,7 @@ kubelet --version                       # v1.37.x
 ls -l /dev/kfd /dev/dri/renderD*        # kfd e un renderD per ogni GPU
 ```
 
-## 3. Tailscale
+## 4. Tailscale
 
 Se è già collegato, passa alla scadenza della chiave.
 
@@ -82,26 +96,16 @@ tailscale ip -4
 
 Nella [console di Tailscale](https://login.tailscale.com/admin/machines) scegli **Disable key expiry** per questo PC. Altrimenti dopo 180 giorni esce dalla rete, e il cluster si ferma.
 
-## 4. Niente sospensione
+## 5. Niente sospensione
 
 Un PC sospeso è un nodo spento.
 
 ```bash
 sudo systemctl mask sleep.target suspend.target hibernate.target hybrid-sleep.target
-gsettings set org.gnome.settings-daemon.plugins.power sleep-inactive-ac-type 'nothing'
+gsettings set org.gnome.settings-daemon.plugins.power sleep-inactive-ac-type 'nothing'   # solo su GNOME
 ```
 
 Lo schermo può comunque spegnersi.
-
-## 5. I due repo
-
-Vanno uno accanto all'altro. Se li hai già, aggiornali con `git pull`.
-
-```bash
-cd ~
-git clone git@github.com:AlawysDelta/llm-cluster.git
-git clone git@github.com:AlawysDelta/qwen4-engine.git
-```
 
 ## 6. Preparare il nodo
 
@@ -110,7 +114,7 @@ cd ~/llm-cluster
 ./scripts/node.sh llm-1
 ```
 
-Lo script legge da solo l'IP Tailscale e la versione di Kubernetes. Configura containerd, fa partire il kubelet solo quando Tailscale ha l'IP e scrive `/etc/kubernetes/llm-cluster.yaml`. Si può rilanciare; i file che sostituisce restano accanto con una `~` in fondo.
+Lo script legge da solo l'IP Tailscale e la versione di Kubernetes. Configura CRI-O, fa partire il kubelet solo quando Tailscale ha l'IP e scrive `/etc/kubernetes/llm-cluster.yaml`. Si può rilanciare; i file che sostituisce restano accanto con una `~` in fondo.
 
 Il nome `llm-1` vale solo dentro Kubernetes: l'hostname del PC non cambia. Non sceglierne un altro, perché i manifest lo usano.
 
@@ -148,7 +152,9 @@ Questo file dà il controllo completo del cluster: non condividerlo.
 ./scripts/image.sh
 ```
 
-Costruisce l'immagine da `~/qwen4-engine` e la importa in containerd. Non passa da un registry, perché il progetto originale non ha una licenza che permetta di pubblicarla.
+Costruisce l'immagine da `~/qwen4-engine` e la passa a CRI-O. Non passa da un registry, perché il progetto originale non ha una licenza che permetta di pubblicarla.
+
+CRI-O usa lo stesso archivio del Podman di root: `sudo podman image prune -a` può cancellare le immagini del cluster. Podman senza `sudo` non lo tocca.
 
 Il tag è il commit del motore. Se lo script dice che il manifest è cambiato, salva e pubblica la modifica:
 
@@ -277,17 +283,25 @@ kubectl -n argocd port-forward svc/argocd-server 8080:443
 
 **Motore:** `git pull` in `~/qwen4-engine`, poi `./scripts/image.sh`, commit, push e Sync.
 
-**Arch:** `sudo pacman -Syu` e riavvio. Il cluster torna su da solo.
+**Sistema:** aggiorna come al solito (`sudo pacman -Syu`, `sudo apt upgrade`, `sudo dnf upgrade`) e riavvia. Il cluster torna su da solo.
 
 **Kubernetes:** una versione minore alla volta (1.37, poi 1.38), dopo aver controllato la [compatibilità di Envoy Gateway](https://gateway.envoyproxy.io/news/releases/matrix/). Prima kubeadm, poi il control plane, infine il kubelet:
 
 ```bash
-sudo pacman -S kubeadm                  # conferma anche se è in IgnorePkg
+# aggiorna il pacchetto kubeadm, vedi sotto
 sudo kubeadm upgrade plan
 sudo kubeadm upgrade apply v1.38.x      # la versione indicata da "plan"
-sudo pacman -S kubelet kubectl
-sudo systemctl daemon-reload && sudo systemctl restart kubelet
+# aggiorna i pacchetti cri-o, kubelet e kubectl
+sudo systemctl daemon-reload && sudo systemctl restart crio kubelet
 ```
+
+| Distribuzione | Prima | Pacchetti |
+|---|---|---|
+| Arch | – | `sudo pacman -S kubeadm`, poi `sudo pacman -S cri-o kubelet kubectl`. Conferma anche se sono in `IgnorePkg` |
+| Debian, Ubuntu | metti `v1.38` in `kubernetes.list` e `cri-o.list`, dentro `/etc/apt/sources.list.d`, poi `sudo apt update` | `sudo apt install kubeadm`, poi `sudo apt install cri-o kubelet kubectl` |
+| Fedora | metti `v1.38` in `/etc/yum.repos.d/kubernetes.repo` | `sudo dnf upgrade kubeadm`, poi `sudo dnf upgrade cri-o kubelet kubectl` |
+
+Aggiorna anche `K8S` in `scripts/packages.sh`, che serve per i nodi nuovi.
 
 **Certificati:** durano un anno e si rinnovano a ogni aggiornamento di Kubernetes. Se non aggiorni per molto tempo:
 
@@ -297,6 +311,50 @@ sudo kubeadm certs renew all && sudo reboot
 ```
 
 Dopo il rinnovo ricopia `admin.conf` in `~/.kube/config`, come al passo 7.
+
+## Spegnere e riaccendere il cluster
+
+Dati, pesi e chat restano sul disco. Fermare solo i servizi lascerebbe accesi i container, quindi vanno chiusi prima:
+
+```bash
+sudo systemctl disable --now kubelet
+sudo crictl stop --timeout 30 $(sudo crictl ps -q)
+sudo crictl stopp $(sudo crictl pods -q --state ready)
+sudo systemctl stop crio
+```
+
+Resta spento anche dopo un riavvio del PC. Per riaccenderlo:
+
+```bash
+sudo systemctl start crio
+sudo systemctl enable --now kubelet
+```
+
+## Da containerd a CRI-O
+
+Solo per un nodo creato prima di questo cambio. **Il cluster non va rifatto:** etcd, volumi, Secret e Argo CD restano dove sono. Cambia il programma che avvia i container, che riscarica le immagini.
+
+1. Spegni il cluster come sopra, ma con `crictl -r unix:///run/containerd/containerd.sock` al posto di `crictl` e `containerd` al posto di `crio`.
+2. Prepara l'immagine e il nodo:
+
+   ```bash
+   git pull
+   ./scripts/node.sh llm-1
+   ./scripts/image.sh
+   ```
+
+3. Se `image.sh` ha cambiato il manifest, fai commit e push.
+4. Riaccendi:
+
+   ```bash
+   sudo systemctl disable --now containerd
+   sudo systemctl enable --now kubelet
+   kubectl get nodes -o wide               # CONTAINER-RUNTIME cri-o://1.37.x
+   ```
+
+5. In Argo CD fai il Sync di `qwen4-engine`, che passa alla nuova immagine.
+
+**Per tornare indietro:** ferma kubelet e container, rimetti `unix:///run/containerd/containerd.sock` in `/var/lib/kubelet/config.yaml` e `/var/lib/kubelet/instance-config.yaml`, poi avvia containerd e kubelet. Le vecchie immagini sono ancora in `/var/lib/containerd`.
 
 ## Versione leggera per i test locali
 
@@ -378,14 +436,15 @@ tailscale ping llm-2                    # deve finire con "via <IP>", non con "v
 | Sintomo | Causa probabile | Cosa fare |
 |---|---|---|
 | `node.sh` dice che Docker è attivo | Docker blocca il traffico inoltrato dei pod | `sudo systemctl disable --now docker docker.socket`. Podman non dà problemi |
+| `node.sh` si ferma su firewall o SELinux | bloccano il traffico o i volumi dei pod | lo script scrive il comando da usare. Il firewall protegge anche il resto del PC: spegnilo solo dietro un router |
 | Il nodo resta `NotReady` | Flannel non parte | `kubectl -n kube-flannel logs ds/kube-flannel-ds`. Di solito manca `tailscale0` |
 | Il kubelet non parte | Tailscale non ha un IP | `systemctl status tailscale-ready`, poi `journalctl -u kubelet -e` |
-| Il kubelet non parte dopo `pacman -Syu` | kubelet più nuovo del control plane | rivedi `IgnorePkg` al passo 2 e completa l'[aggiornamento](#aggiornare) |
+| Il kubelet non parte dopo `pacman -Syu` | kubelet più nuovo del control plane | rivedi `IgnorePkg` al passo 3 e completa l'[aggiornamento](#aggiornare) |
 | L'IP Tailscale è cambiato | i certificati contengono quello vecchio | riassegna il vecchio IP dalla console di Tailscale |
 | Application `Unknown` | Argo CD non legge il repo | controlla la deploy key e rilancia `./scripts/bootstrap.sh` |
-| Pod `ErrImageNeverPull` | manca l'immagine con quel tag | `./scripts/image.sh` su quel nodo |
+| Pod `ErrImageNeverPull` | manca l'immagine con quel tag | `./scripts/image.sh` su quel nodo. Può servire anche dopo uno spegnimento improvviso, se CRI-O ripulisce il suo archivio |
 | Pod `Pending` | GPU non viste, oppure `amd.com/gpu` maggiore di quelle presenti | verifica del passo 9, poi `kubectl -n llm describe pod qwen4-engine-0` |
-| Log con `no ROCm-capable device` | il pod vede una sola delle due GPU | con la iGPU attiva serve `amd.com/gpu: 2` |
+| Log con `no ROCm-capable device` | il pod vede una sola delle due GPU, o non ha il permesso di aprirle | con la iGPU attiva serve `amd.com/gpu: 2`. Per i permessi rilancia `./scripts/node.sh`, poi elimina il pod |
 | Poco contesto o velocità bassa | altri programmi occupano la VRAM | `kubectl -n llm logs qwen4-engine-0 \| grep 'other programs'`, chiudili e fai `gpu.sh pausa` e `riprendi` |
 | 401 | manca la chiave | aggiungi `Authorization: Bearer <chiave>` |
 | 503 dal Gateway | motore in pausa o in avvio | `./scripts/gpu.sh stato` |
@@ -400,10 +459,10 @@ tailscale ping llm-2                    # deve finire con "via <IP>", non con "v
 ```bash
 sudo kubeadm reset
 sudo rm -rf /etc/cni/net.d/10-flannel.conflist /var/lib/local-path
-sudo systemctl disable kubelet tailscale-ready
+sudo systemctl disable kubelet crio tailscale-ready
 sudo rm -rf /etc/systemd/system/tailscale-ready.service /etc/systemd/system/kubelet.service.d/20-tailscale.conf /usr/local/sbin/tailscale-ready
-sudo rm -f /etc/NetworkManager/conf.d/kubernetes.conf /etc/kubernetes/llm-cluster.yaml
-sudo sed -i 's|^KUBELET_ARGS=.*|KUBELET_ARGS=|' /etc/kubernetes/kubelet.env
+sudo rm -f /etc/NetworkManager/conf.d/kubernetes.conf /etc/systemd/networkd.conf.d/llm-cluster.conf
+sudo rm -f /etc/crio/crio.conf.d/90-llm-cluster.conf /etc/kubernetes/llm-cluster.yaml /etc/kubernetes/llm-kubelet.env /etc/modules-load.d/llm-cluster.conf /etc/sysctl.d/99-llm-cluster.conf
 sudo systemctl unmask sleep.target suspend.target hibernate.target hybrid-sleep.target
 sudo reboot
 ```

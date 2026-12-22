@@ -1,6 +1,6 @@
 # llm-cluster
 
-Qwen4-35B-A3B su Kubernetes con [qwen4-engine](https://github.com/AlawysDelta/qwen4-engine), una RX 9070 XT per nodo. Il cluster nasce con kubeadm su Arch, con Tailscale come rete, e Argo CD installa il resto da qui.
+Qwen4-35B-A3B su Kubernetes con [qwen4-engine](https://github.com/AlawysDelta/qwen4-engine), una RX 9070 XT per nodo. Il cluster nasce con kubeadm su Arch, Debian, Ubuntu o Fedora, con Tailscale come rete, e Argo CD installa il resto da qui.
 
 **Per installare tutto da zero: [docs/setup.md](docs/setup.md).**
 
@@ -16,6 +16,7 @@ Qwen4-35B-A3B su Kubernetes con [qwen4-engine](https://github.com/AlawysDelta/qw
 
 | Script | Cosa fa |
 |---|---|
+| `scripts/packages.sh` | installa i pacchetti, su Arch, Debian, Ubuntu e Fedora |
 | `scripts/node.sh` | prepara il PC per kubeadm |
 | `scripts/bootstrap.sh` | installa Flannel e Argo CD, crea i Secret |
 | `scripts/local.sh` | versione leggera per i test locali, senza Argo CD, Gateway e metriche |
